@@ -1,7 +1,6 @@
 ﻿from fastapi import FastAPI
 
-app = FastAPI(title='Blood Donor Management System')
+from app.api.routes import auth
 
-@app.get('/health')
-def health():
-    return {'status': 'ok'}
+app = FastAPI(title="Blood Donor Management & Matching System")
+app.include_router(auth.router)
