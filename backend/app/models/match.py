@@ -8,7 +8,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database import Base
 from app.models.blood_request import BloodRequest
 from app.models.donor import Donor
-from app.models.enums import RequestStatus
+from app.models.enums import MatchStatus
 
 
 class Match(Base):
@@ -23,9 +23,9 @@ class Match(Base):
     )
     score: Mapped[float] = mapped_column(Float)
     distance_km: Mapped[float] = mapped_column(Float)
-    status: Mapped[RequestStatus] = mapped_column(
-        SAEnum(RequestStatus, name="match_status"),
-        default=RequestStatus.SUGGESTED,
+    status: Mapped[MatchStatus] = mapped_column(
+        SAEnum(MatchStatus, name="match_status"),
+        default=MatchStatus.SUGGESTED,
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()

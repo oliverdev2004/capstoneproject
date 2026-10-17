@@ -47,9 +47,10 @@ def seed_super_admin(db, settings):
     print("Super admin created")
 
 
-def seed_donors(db, settings):
+def seed_donors(db):
     donor_count = db.scalar(select(func.count()).select_from(Donor))
-    if donor_count >= DONOR_COUNT:
+    to_create = DONOR_COUNT - donor_count
+    if to_create <= 0:
         print(f"Donors already seeded ({donor_count}), skipping")
         return
 
@@ -61,7 +62,7 @@ def seed_donors(db, settings):
     today = date.today()
 
     created = 0
-    while created < DONOR_COUNT:
+    while created < to_create:
         phone = str(random.randint(70_000_000, 79_999_999))
         if phone in used_phones:
             continue
@@ -86,15 +87,14 @@ def seed_donors(db, settings):
             )
         )
         created += 1
-    print(f"{created} donors created")
-
+    print(f"{created} donors created (total {donor_count + created})")
 
 def main():
     settings = get_settings()
     db = SessionLocal()
     try:
         seed_super_admin(db, settings)
-        seed_donors(db, settings)
+        seed_donors(db)
         db.commit()
     finally:
         db.close()

@@ -8,23 +8,29 @@ class UserRole(str, Enum):
 
 
 class BloodType(str, Enum):
-    A_POS = "A+"
-    A_NEG = "A-"
-    B_POS = "B+"
-    B_NEG = "B-"
-    AB_POS = "AB+"
-    AB_NEG = "AB-"
-    O_POS = "O+"
     O_NEG = "O-"
+    O_POS = "O+"
+    A_NEG = "A-"
+    A_POS = "A+"
+    B_NEG = "B-"
+    B_POS = "B+"
+    AB_NEG = "AB-"
+    AB_POS = "AB+"
 
 
 class Urgency(str, Enum):
-    ROUTINE = "routine"
-    URGENT = "urgent"
     CRITICAL = "critical"
+    URGENT = "urgent"
+    ROUTINE = "routine"
 
 
 class RequestStatus(str, Enum):
+    OPEN = "open"
+    FULFILLED = "fulfilled"
+    CANCELLED = "cancelled"
+
+
+class MatchStatus(str, Enum):
     SUGGESTED = "suggested"
     CONTACTED = "contacted"
     DONATED = "donated"
