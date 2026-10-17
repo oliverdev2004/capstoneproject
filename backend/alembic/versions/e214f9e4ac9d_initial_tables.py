@@ -107,4 +107,6 @@ def downgrade() -> None:
     op.drop_table('donors')
     op.drop_index(op.f('ix_users_phone'), table_name='users')
     op.drop_table('users')
+    for name in ("user_role", "blood_type", "urgency", "match_status"):
+     sa.Enum(name=name).drop(op.get_bind(), checkfirst=True)
     # ### end Alembic commands ###
