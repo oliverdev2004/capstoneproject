@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import date
 from uuid import UUID
 
-from app.models.enums import BloodType, Urgency
+from app.core.enums import BloodType, Urgency
 
 
 @dataclass(frozen=True)
