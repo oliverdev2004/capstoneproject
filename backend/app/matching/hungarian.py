@@ -1,7 +1,8 @@
-"""Hungarian algorithm (Kuhn-Munkres) for the square linear assignment problem.
+"""Hungarian algorithm (Kuhn-Munkres) for the linear assignment problem.
 
 Uses the shortest-augmenting-path formulation with dual potentials (Jonker-Volgenant
-style), which runs in O(n^3).
+style), which runs in O(n^3). Rectangular matrices are padded to square with
+zero-cost dummy rows or columns, so n is the larger dimension.
 
 Each row i has a potential u[i] and each column j a potential v[j], kept so that
 u[i] + v[j] <= C[i][j] for every inserted row. The reduced cost C[i][j] - u[i] - v[j]
@@ -18,37 +19,65 @@ import math
 INF = math.inf
 
 
-def _validate(cost_matrix: list[list[float]]) -> int:
-    """Check the matrix is non-empty, square and free of NaN/-inf; return its size."""
-    n = len(cost_matrix)
-    if n == 0:
+def _validate(cost_matrix: list[list[float]]) -> tuple[int, int]:
+    """Check the matrix is non-empty, rectangular and free of NaN/-inf; return (m, n)."""
+    m = len(cost_matrix)
+    if m == 0:
         raise ValueError("Cost matrix is empty")
+    n = len(cost_matrix[0])
     for i, row in enumerate(cost_matrix):
-        if len(row) != len(cost_matrix[0]):
+        if len(row) != n:
             raise ValueError(
                 f"Cost matrix rows have differing lengths: row 0 has "
-                f"{len(cost_matrix[0])} entries, row {i} has {len(row)}"
+                f"{n} entries, row {i} has {len(row)}"
             )
-    if len(cost_matrix[0]) != n:
-        raise ValueError(
-            f"Cost matrix must be square, got {n} rows x {len(cost_matrix[0])} columns"
-        )
+    if n == 0:
+        raise ValueError("Cost matrix has no columns")
     for i, row in enumerate(cost_matrix):
         for j, value in enumerate(row):
             if math.isnan(value) or value == -INF:
                 raise ValueError(f"Cost matrix entry ({i}, {j}) is {value}; must be finite or +inf")
-    return n
+    return m, n
 
 
 def solve_assignment(cost_matrix: list[list[float]]) -> list[tuple[int, int]]:
-    """Return the minimum-cost perfect matching as (row, column) pairs sorted by row.
+    """Return a minimum-cost matching of size min(m, n) as (row, column) pairs sorted by row.
 
-    Entries equal to float('inf') mark forbidden pairs and are never chosen.
-    Raises ValueError if the matrix is empty, not square, ragged, contains NaN or
-    -inf, or if no perfect matching using only finite entries exists.
+    cost_matrix is m x n; m and n may differ. Entries equal to float('inf') mark
+    forbidden pairs and are never chosen.
+
+    When m > n, m - n rows are left unassigned; when m < n, n - m columns go unused.
+    Which ones are left out is decided purely by total cost, so the cheapest overall
+    matching wins regardless of which rows it drops. A caller who needs to control
+    which rows are dropped (for example by medical urgency) must say so in the cost
+    matrix itself, e.g. by adding explicit "unassigned" columns carrying the right
+    penalty for each row, rather than relying on this function's internal padding.
+
+    Raises ValueError if the matrix is empty, has no columns, is ragged, contains NaN
+    or -inf, or if no matching of size min(m, n) using only finite entries exists.
     """
-    n = _validate(cost_matrix)
+    m, n = _validate(cost_matrix)
+    size = max(m, n)
+    # Dummy cells cost 0, so every perfect matching of the padded matrix restricts to a
+    # size-min(m, n) matching of the original with the same cost, and every such
+    # matching extends back. The padded optimum restricted to real cells is optimal.
+    padded = [list(row) + [0.0] * (size - n) for row in cost_matrix]
+    padded += [[0.0] * size for _ in range(size - m)]
 
+    try:
+        pairs = _solve_square(padded, size)
+    except ValueError:
+        if m == n:
+            raise
+        raise ValueError(
+            f"No finite matching of size {min(m, n)} exists: the inf entries leave "
+            f"some {'columns' if m > n else 'rows'} with no feasible assignment"
+        ) from None
+    return [(row, col) for row, col in pairs if row < m and col < n]
+
+
+def _solve_square(cost_matrix: list[list[float]], n: int) -> list[tuple[int, int]]:
+    """Minimum-cost perfect matching of a validated n x n matrix, sorted by row."""
     # Initialisation: all potentials start at 0, which is fine even for negative costs.
     # Feasibility is only needed for rows already inserted, and the first update in a
     # new row's search raises its potential by that row's smallest reduced cost.

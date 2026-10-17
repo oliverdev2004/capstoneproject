@@ -22,18 +22,17 @@ MAX_SIZE = 12
 KINDS = ("int", "float", "ties", "negative")
 
 
-def make_matrix(rng: random.Random, n: int, kind: str) -> list[list[float]]:
-    """Random n x n matrix of the given kind."""
-    if kind == "int":
-        return [[rng.randint(0, 100) for _ in range(n)] for _ in range(n)]
-    if kind == "float":
-        return [[rng.uniform(0, 1000) for _ in range(n)] for _ in range(n)]
-    if kind == "ties":
+def make_matrix(rng: random.Random, n: int, kind: str, cols: int | None = None) -> list[list[float]]:
+    """Random n x cols matrix (square when cols is omitted) of the given kind."""
+    cols = n if cols is None else cols
+    draw = {
+        "int": lambda: rng.randint(0, 100),
+        "float": lambda: rng.uniform(0, 1000),
         # Only three distinct values, so many assignments share the optimal cost.
-        return [[rng.choice((1, 2, 3)) for _ in range(n)] for _ in range(n)]
-    if kind == "negative":
-        return [[rng.uniform(-500, 500) for _ in range(n)] for _ in range(n)]
-    raise ValueError(kind)
+        "ties": lambda: rng.choice((1, 2, 3)),
+        "negative": lambda: rng.uniform(-500, 500),
+    }[kind]
+    return [[draw() for _ in range(cols)] for _ in range(n)]
 
 
 def with_scattered_inf(
@@ -60,7 +59,7 @@ def format_matrix(matrix: list[list[float]]) -> str:
 
 def assert_matches_scipy(matrix: list[list[float]]) -> None:
     """Assert our optimal cost equals SciPy's, printing the matrix on failure."""
-    n = len(matrix)
+    m, n = len(matrix), len(matrix[0])
     rows, cols = linear_sum_assignment(np.array(matrix, dtype=float))
     expected = float(sum(matrix[r][c] for r, c in zip(rows, cols)))
 
@@ -68,12 +67,17 @@ def assert_matches_scipy(matrix: list[list[float]]) -> None:
     actual = assignment_cost(matrix, result)
 
     detail = (
-        f"\n{n}x{n} matrix:\n{format_matrix(matrix)}\n"
+        f"\n{m}x{n} matrix:\n{format_matrix(matrix)}\n"
         f"ours:  cost={actual!r} assignment={result}\n"
         f"scipy: cost={expected!r} assignment={list(zip(rows.tolist(), cols.tolist()))}"
     )
-    assert sorted(r for r, _ in result) == list(range(n)), "rows not a permutation" + detail
-    assert sorted(c for _, c in result) == list(range(n)), "cols not a permutation" + detail
+    our_rows = [r for r, _ in result]
+    our_cols = [c for _, c in result]
+    assert len(result) == min(m, n), "wrong matching size" + detail
+    assert all(0 <= r < m for r in our_rows), "row index out of bounds" + detail
+    assert all(0 <= c < n for c in our_cols), "column index out of bounds" + detail
+    assert len(set(our_rows)) == len(our_rows), "row used twice" + detail
+    assert len(set(our_cols)) == len(our_cols), "column used twice" + detail
     assert all(matrix[r][c] != INF for r, c in result), "chose a forbidden pair" + detail
     assert actual == pytest.approx(expected, rel=1e-9, abs=1e-9), detail
 
@@ -113,3 +117,27 @@ def test_matrices_with_inf_match_scipy(case, n, kind):
 def test_large_matrices_match_scipy(n, kind):
     rng = random.Random(BASE_SEED + 20_000 + n)
     assert_matches_scipy(make_matrix(rng, n, kind))
+
+
+def _rect_shape(rng: random.Random) -> tuple[int, int]:
+    """Random m x n with m != n, both between 1 and MAX_SIZE."""
+    while True:
+        m, n = rng.randint(1, MAX_SIZE), rng.randint(1, MAX_SIZE)
+        if m != n:
+            return m, n
+
+
+RECT_CASES = []
+for _i in range(500):
+    _m, _n = _rect_shape(random.Random(BASE_SEED + 30_000 + _i))
+    RECT_CASES.append((_i, _m, _n, KINDS[_i % len(KINDS)]))
+
+
+@pytest.mark.parametrize(
+    "case, m, n, kind",
+    RECT_CASES,
+    ids=[f"rect{i}-{k}-{m}x{n}" for i, m, n, k in RECT_CASES],
+)
+def test_rectangular_matrices_match_scipy(case, m, n, kind):
+    rng = random.Random(BASE_SEED + 40_000 + case)
+    assert_matches_scipy(make_matrix(rng, m, kind, cols=n))
