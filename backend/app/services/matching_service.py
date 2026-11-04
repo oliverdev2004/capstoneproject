@@ -10,22 +10,36 @@ refines the result in Python.
 The engine works on frozen dataclasses and must never receive SQLAlchemy objects.
 to_donor_spec and to_patient_spec are the only place that translation happens; the
 specs they return copy plain values and stay usable after the session is closed.
+
+run_matching ties the stages together: load requests, find candidates, build and
+solve the cost matrix, then replace the previous SUGGESTED matches with the result.
 """
 
+import dataclasses
 import math
 from collections.abc import Collection, Iterable
+from dataclasses import dataclass
 from datetime import date, timedelta
 from uuid import UUID
 
-from sqlalchemy import case, select
+from sqlalchemy import case, delete, select
 from sqlalchemy.orm import Session, contains_eager, joinedload
 
-from app.core.enums import BloodType, RequestStatus, Urgency
+from app.core.enums import BloodType, MatchStatus, RequestStatus, Urgency
 from app.matching.compatibility import compatible_donors
+from app.matching.cost import (
+    DEFAULT_WEIGHTS,
+    CostMatrix,
+    CostWeights,
+    build_cost_matrix,
+    to_assignments,
+)
 from app.matching.distance import haversine_km
+from app.matching.hungarian import solve_assignment
 from app.matching.types import DonorSpec, PatientSpec
 from app.models.blood_request import BloodRequest
 from app.models.donor import Donor
+from app.models.match import Match
 from app.models.patient import Patient
 from app.services.eligibility import (
     COOLDOWN_DAYS,
@@ -49,6 +63,26 @@ URGENCY_RANK: dict[Urgency, int] = {
     Urgency.URGENT: 1,
     Urgency.ROUTINE: 2,
 }
+
+# Matches that record a real commitment: the donor is unavailable to other requests
+# while the request they are committed to is still open.
+COMMITTED_STATUSES = (MatchStatus.CONTACTED, MatchStatus.DONATED)
+
+
+@dataclass(frozen=True)
+class MatchingRun:
+    """Outcome of one run_matching call.
+
+    unmatched_request_ids holds one entry per unfilled unit, so a request may appear
+    more than once. total_cost includes the unmatched penalties. candidate_count and
+    patient_unit_count are the real-donor column and row counts of the cost matrix.
+    """
+
+    matches: list[Match]
+    unmatched_request_ids: tuple[UUID, ...]
+    total_cost: float
+    candidate_count: int
+    patient_unit_count: int
 
 
 def required_donor_types(patients: Iterable[PatientSpec]) -> set[BloodType]:
@@ -226,4 +260,161 @@ def to_patient_spec(request: BloodRequest) -> PatientSpec:
         units_needed=request.units,
         hospital_lat=float(hospital.latitude),
         hospital_lon=float(hospital.longitude),
+    )
+
+
+def _find_candidates_near_hospitals(
+    db: Session,
+    patients: list[PatientSpec],
+    *,
+    radius_km: float,
+    today: date,
+) -> list[Donor]:
+    """Run one candidate query per distinct hospital location and merge the results.
+
+    Donors are deduplicated by id, keeping first-seen order. A donor near one hospital
+    but not another is still included; the cost matrix prices the far pairs as inf.
+    """
+    blood_types = required_donor_types(patients)
+    locations = dict.fromkeys((p.hospital_lat, p.hospital_lon) for p in patients)
+    merged: dict[UUID, Donor] = {}
+    for lat, lon in locations:
+        for donor in find_candidate_donors(
+            db,
+            blood_types=blood_types,
+            center_lat=lat,
+            center_lon=lon,
+            radius_km=radius_km,
+            today=today,
+        ):
+            merged.setdefault(donor.id, donor)
+    return list(merged.values())
+
+
+def _committed_donor_ids(db: Session, donor_ids: Collection[UUID]) -> set[UUID]:
+    """Donors among donor_ids holding a CONTACTED or DONATED match on an open request."""
+    if not donor_ids:
+        return set()
+    stmt = (
+        select(Match.donor_id)
+        .join(Match.request)
+        .where(
+            Match.donor_id.in_(donor_ids),
+            Match.status.in_(COMMITTED_STATUSES),
+            BloodRequest.status == RequestStatus.OPEN,
+        )
+        .distinct()
+    )
+    return set(db.scalars(stmt).all())
+
+
+def _forbid_declined_pairs(db: Session, cost: CostMatrix) -> CostMatrix:
+    """Return a copy of cost with inf wherever the donor has declined that request.
+
+    The engine has no notion of match history, so this is applied here rather than in
+    build_cost_matrix.
+    """
+    donor_columns = {d.donor_id: j for j, d in enumerate(cost.donors)}
+    if not donor_columns:
+        return cost
+    request_ids = {p.request_id for p in cost.row_patients}
+    declined = db.execute(
+        select(Match.request_id, Match.donor_id).where(
+            Match.request_id.in_(request_ids),
+            Match.donor_id.in_(donor_columns),
+            Match.status == MatchStatus.DECLINED,
+        )
+    ).all()
+    if not declined:
+        return cost
+
+    declined_by_request: dict[UUID, list[int]] = {}
+    for request_id, donor_id in declined:
+        declined_by_request.setdefault(request_id, []).append(donor_columns[donor_id])
+    matrix = [list(row) for row in cost.matrix]
+    for i, patient in enumerate(cost.row_patients):
+        for j in declined_by_request.get(patient.request_id, ()):
+            matrix[i][j] = math.inf
+    return dataclasses.replace(cost, matrix=matrix)
+
+
+def run_matching(
+    db: Session,
+    *,
+    hospital_id: UUID | None = None,
+    request_ids: Collection[UUID] | None = None,
+    weights: CostWeights | None = None,
+    today: date | None = None,
+) -> MatchingRun:
+    """Match open requests to donors, replacing their SUGGESTED matches with the result.
+
+    hospital_id and request_ids are passed to load_open_requests; with neither, every
+    open request is matched in one system-wide run. weights defaults to
+    DEFAULT_WEIGHTS and today to date.today().
+
+    New Match rows are added and flushed but not committed: the caller owns the
+    transaction. CONTACTED, DONATED and DECLINED matches are never deleted.
+    """
+    weights = DEFAULT_WEIGHTS if weights is None else weights
+    today = date.today() if today is None else today
+
+    requests = load_open_requests(db, hospital_id=hospital_id, request_ids=request_ids)
+    if not requests:
+        return MatchingRun(
+            matches=[],
+            unmatched_request_ids=(),
+            total_cost=0.0,
+            candidate_count=0,
+            patient_unit_count=0,
+        )
+    patients = [to_patient_spec(r) for r in requests]
+
+    # Fetch with the same radius the cost matrix prices with, so they cannot disagree.
+    candidates = _find_candidates_near_hospitals(
+        db, patients, radius_km=weights.max_radius_km, today=today
+    )
+    committed = _committed_donor_ids(db, [d.id for d in candidates])
+    donors = [to_donor_spec(d) for d in candidates if d.id not in committed]
+
+    cost = build_cost_matrix(patients, donors, weights=weights, today=today)
+    cost = _forbid_declined_pairs(db, cost)
+    assignments = to_assignments(cost, solve_assignment(cost.matrix))
+
+    db.execute(
+        delete(Match).where(
+            Match.request_id.in_([p.request_id for p in patients]),
+            Match.status == MatchStatus.SUGGESTED,
+        )
+    )
+
+    patients_by_id = {p.request_id: p for p in patients}
+    donors_by_id = {d.donor_id: d for d in donors}
+    matches: list[Match] = []
+    unmatched: list[UUID] = []
+    for assignment in assignments:
+        if assignment.donor_id is None:
+            unmatched.append(assignment.request_id)
+            continue
+        patient = patients_by_id[assignment.request_id]
+        donor = donors_by_id[assignment.donor_id]
+        matches.append(
+            Match(
+                request_id=assignment.request_id,
+                donor_id=assignment.donor_id,
+                status=MatchStatus.SUGGESTED,
+                score=assignment.cost,
+                distance_km=haversine_km(
+                    patient.hospital_lat, patient.hospital_lon, donor.lat, donor.lon
+                ),
+            )
+        )
+    db.add_all(matches)
+    db.flush()
+
+    return MatchingRun(
+        matches=matches,
+        unmatched_request_ids=tuple(unmatched),
+        total_cost=sum(a.cost for a in assignments),
+        candidate_count=len(donors),
+        patient_unit_count=len(cost.row_patients),
     )

@@ -5,26 +5,31 @@ they insert persists.
 """
 
 import dataclasses
+import math
 import uuid
 from collections.abc import Iterator
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 import pytest
-from sqlalchemy import event
+from sqlalchemy import delete, event, func, select
 from sqlalchemy.orm import Session
 
-from app.core.enums import BloodType, RequestStatus, Urgency
-from app.database import Base, engine
+from app.core.enums import BloodType, MatchStatus, RequestStatus, Urgency
+from app.database import Base, SessionLocal, engine
+from app.matching.distance import EARTH_RADIUS_KM
 from app.matching.types import DonorSpec, PatientSpec
 from app.models.blood_request import BloodRequest
 from app.models.donor import Donor
 from app.models.enums import UserRole
 from app.models.hospital import Hospital
+from app.models.match import Match
 from app.models.patient import Patient
 from app.models.user import User
 from app.services.matching_service import (
+    MatchingRun,
     load_open_requests,
+    run_matching,
     to_donor_spec,
     to_patient_spec,
 )
@@ -298,3 +303,277 @@ def test_load_and_convert_issue_a_single_query(db: Session) -> None:
 
     assert len(specs) == len(request_ids)
     assert len(statements) == 1, statements
+
+
+# --- run_matching -------------------------------------------------------------------
+
+# Open ocean, far from seed data in Lebanon, so seed donors and requests never join in.
+SITE_A = (-30.0, -140.0)
+SITE_B = (-30.0, -135.0)  # about 480 km east of SITE_A
+TODAY = date(2026, 11, 4)
+KM_PER_DEGREE_LAT = EARTH_RADIUS_KM * math.pi / 180
+
+
+def north_of(site: tuple[float, float], km: float) -> tuple[float, float]:
+    """The point km due north of site (exact for haversine distance)."""
+    return site[0] + km / KM_PER_DEGREE_LAT, site[1]
+
+
+def make_donor_at(
+    db: Session,
+    site: tuple[float, float],
+    km: float,
+    *,
+    blood_type: BloodType = BloodType.A_POS,
+) -> Donor:
+    """Insert (flush, not commit) an otherwise-eligible donor km north of site."""
+    lat, lon = north_of(site, km)
+    donor = Donor(
+        user=new_user(UserRole.DONOR),
+        full_name="Run Donor",
+        date_of_birth=date(1990, 1, 1),
+        weight_kg=70,
+        blood_type=blood_type,
+        latitude=lat,
+        longitude=lon,
+        is_available=True,
+        last_donated_on=None,
+    )
+    db.add(donor)
+    db.flush()
+    return donor
+
+
+def make_match(
+    db: Session, request: BloodRequest, donor: Donor, status: MatchStatus
+) -> Match:
+    """Insert (flush, not commit) a pre-existing match with the given status."""
+    match = Match(
+        request_id=request.id, donor_id=donor.id, status=status, score=0.0, distance_km=0.0
+    )
+    db.add(match)
+    db.flush()
+    return match
+
+
+def matches_for(db: Session, request: BloodRequest) -> list[Match]:
+    return list(db.scalars(select(Match).where(Match.request_id == request.id)).all())
+
+
+def run_at(db: Session, hospital: Hospital) -> MatchingRun:
+    return run_matching(db, hospital_id=hospital.id, today=TODAY)
+
+
+def test_no_open_requests_returns_empty_run(db: Session) -> None:
+    hospital = make_hospital(db, lat=SITE_A[0], lon=SITE_A[1])
+    make_request(db, hospital, status=RequestStatus.FULFILLED)
+
+    assert run_at(db, hospital) == MatchingRun([], (), 0.0, 0, 0)
+
+
+def test_single_patient_single_donor(db: Session) -> None:
+    hospital = make_hospital(db, lat=SITE_A[0], lon=SITE_A[1])
+    request = make_request(db, hospital, blood_type=BloodType.A_POS)
+    donor = make_donor_at(db, SITE_A, 10.0)
+
+    run = run_at(db, hospital)
+
+    [match] = run.matches
+    assert match.id is not None
+    assert (match.request_id, match.donor_id) == (request.id, donor.id)
+    assert match.status is MatchStatus.SUGGESTED
+    assert match.distance_km == pytest.approx(10.0, abs=0.01)
+    assert match.score == pytest.approx(0.5 * 10.0 / 50.0)
+    assert run.unmatched_request_ids == ()
+    assert run.total_cost == pytest.approx(match.score)
+    assert [m.id for m in matches_for(db, request)] == [match.id]
+
+
+def test_three_units_three_donors(db: Session) -> None:
+    hospital = make_hospital(db, lat=SITE_A[0], lon=SITE_A[1])
+    request = make_request(db, hospital, units=3)
+    donors = {make_donor_at(db, SITE_A, km).id for km in (5.0, 10.0, 15.0)}
+
+    run = run_at(db, hospital)
+
+    assert len(run.matches) == 3
+    assert {m.donor_id for m in run.matches} == donors
+    assert {m.request_id for m in run.matches} == {request.id}
+    assert run.unmatched_request_ids == ()
+
+
+def test_three_units_two_donors_leaves_one_unmatched(db: Session) -> None:
+    hospital = make_hospital(db, lat=SITE_A[0], lon=SITE_A[1])
+    request = make_request(db, hospital, units=3, urgency=Urgency.URGENT)
+    for km in (5.0, 10.0):
+        make_donor_at(db, SITE_A, km)
+
+    run = run_at(db, hospital)
+
+    assert len(run.matches) == 2
+    assert len({m.donor_id for m in run.matches}) == 2
+    assert run.unmatched_request_ids == (request.id,)
+    assert run.total_cost == pytest.approx(sum(m.score for m in run.matches) + 50.0)
+
+
+def test_critical_patient_wins_contested_donor(db: Session) -> None:
+    hospital = make_hospital(db, lat=SITE_A[0], lon=SITE_A[1])
+    routine = make_request(db, hospital, urgency=Urgency.ROUTINE, created_at=T0)
+    critical = make_request(
+        db, hospital, urgency=Urgency.CRITICAL, created_at=T0 + timedelta(hours=1)
+    )
+    donor = make_donor_at(db, SITE_A, 5.0)
+
+    run = run_at(db, hospital)
+
+    assert [(m.request_id, m.donor_id) for m in run.matches] == [(critical.id, donor.id)]
+    assert run.unmatched_request_ids == (routine.id,)
+
+
+def test_incompatible_donor_never_matched(db: Session) -> None:
+    hospital = make_hospital(db, lat=SITE_A[0], lon=SITE_A[1])
+    request = make_request(db, hospital, blood_type=BloodType.O_NEG)
+    make_donor_at(db, SITE_A, 1.0, blood_type=BloodType.A_POS)
+
+    run = run_at(db, hospital)
+
+    assert run.matches == []
+    assert run.unmatched_request_ids == (request.id,)
+
+
+@pytest.mark.parametrize("km", [50.5, 60.0])
+def test_donor_beyond_radius_never_matched(db: Session, km: float) -> None:
+    hospital = make_hospital(db, lat=SITE_A[0], lon=SITE_A[1])
+    request = make_request(db, hospital)
+    make_donor_at(db, SITE_A, km)
+
+    run = run_at(db, hospital)
+
+    assert run.matches == []
+    assert run.unmatched_request_ids == (request.id,)
+
+
+def test_rerun_replaces_suggestions(db: Session) -> None:
+    hospital = make_hospital(db, lat=SITE_A[0], lon=SITE_A[1])
+    request = make_request(db, hospital, units=2)
+    for km in (5.0, 10.0):
+        make_donor_at(db, SITE_A, km)
+
+    first = {m.id for m in run_at(db, hospital).matches}
+    second = {m.id for m in run_at(db, hospital).matches}
+
+    assert len(first) == len(second) == 2
+    assert first.isdisjoint(second)
+    assert {m.id for m in matches_for(db, request)} == second
+
+
+def test_contacted_match_survives_and_donor_is_withheld(db: Session) -> None:
+    hospital = make_hospital(db, lat=SITE_A[0], lon=SITE_A[1])
+    first = make_request(db, hospital, created_at=T0)
+    second = make_request(db, hospital, created_at=T0 + timedelta(hours=1))
+    donor = make_donor_at(db, SITE_A, 5.0)
+    contacted = make_match(db, first, donor, MatchStatus.CONTACTED)
+
+    run = run_at(db, hospital)
+
+    assert run.matches == []
+    assert run.candidate_count == 0
+    assert set(run.unmatched_request_ids) == {first.id, second.id}
+    assert [(m.id, m.status) for m in matches_for(db, first)] == [
+        (contacted.id, MatchStatus.CONTACTED)
+    ]
+    assert matches_for(db, second) == []
+
+
+def test_declined_match_survives_and_pair_is_not_resuggested(db: Session) -> None:
+    hospital = make_hospital(db, lat=SITE_A[0], lon=SITE_A[1])
+    request = make_request(db, hospital)
+    declined_donor = make_donor_at(db, SITE_A, 1.0)  # closest, so preferred if allowed
+    other_donor = make_donor_at(db, SITE_A, 20.0)
+    declined = make_match(db, request, declined_donor, MatchStatus.DECLINED)
+
+    run = run_at(db, hospital)
+
+    assert [m.donor_id for m in run.matches] == [other_donor.id]
+    statuses = {(m.id, m.donor_id, m.status) for m in matches_for(db, request)}
+    assert (declined.id, declined_donor.id, MatchStatus.DECLINED) in statuses
+    assert len(statuses) == 2
+
+
+def test_declined_donor_remains_available_to_other_requests(db: Session) -> None:
+    hospital = make_hospital(db, lat=SITE_A[0], lon=SITE_A[1])
+    declined_request = make_request(db, hospital, created_at=T0)
+    other_request = make_request(db, hospital, created_at=T0 + timedelta(hours=1))
+    donor = make_donor_at(db, SITE_A, 1.0)
+    make_match(db, declined_request, donor, MatchStatus.DECLINED)
+
+    run = run_at(db, hospital)
+
+    assert [(m.request_id, m.donor_id) for m in run.matches] == [
+        (other_request.id, donor.id)
+    ]
+    assert run.unmatched_request_ids == (declined_request.id,)
+
+
+def test_two_hospitals_draw_on_their_own_donors(db: Session) -> None:
+    hospital_a = make_hospital(db, lat=SITE_A[0], lon=SITE_A[1])
+    hospital_b = make_hospital(db, lat=SITE_B[0], lon=SITE_B[1])
+    request_a = make_request(db, hospital_a)
+    request_b = make_request(db, hospital_b)
+    donor_a = make_donor_at(db, SITE_A, 5.0)
+    donor_b = make_donor_at(db, SITE_B, 5.0)
+
+    # No hospital_id, so requests from both locations go through one run. request_ids
+    # only keeps unrelated open requests in the database out of the result.
+    run = run_matching(db, request_ids=[request_a.id, request_b.id], today=TODAY)
+
+    assert {(m.request_id, m.donor_id) for m in run.matches} == {
+        (request_a.id, donor_a.id),
+        (request_b.id, donor_b.id),
+    }
+    assert run.candidate_count == 2
+
+
+def test_reports_matrix_dimensions(db: Session) -> None:
+    hospital = make_hospital(db, lat=SITE_A[0], lon=SITE_A[1])
+    make_request(db, hospital, units=2)
+    make_request(db, hospital, units=3)
+    for km in (2.0, 4.0, 6.0, 8.0):
+        make_donor_at(db, SITE_A, km)
+    make_donor_at(db, SITE_A, 80.0)  # out of range
+    make_donor_at(db, SITE_A, 3.0, blood_type=BloodType.B_POS)  # incompatible
+
+    run = run_at(db, hospital)
+
+    assert (run.patient_unit_count, run.candidate_count) == (5, 4)
+    assert len(run.matches) + len(run.unmatched_request_ids) == 5
+
+
+def test_nothing_is_committed() -> None:
+    """Uses a plain session, not the savepoint fixture, so a stray commit would stick."""
+    session = SessionLocal()
+    user_ids: list[uuid.UUID] = []
+    try:
+        hospital = make_hospital(session, lat=SITE_A[0], lon=SITE_A[1])
+        request = make_request(session, hospital)
+        donor = make_donor_at(session, SITE_A, 5.0)
+        user_ids = [hospital.user_id, donor.user_id]
+
+        run = run_matching(session, hospital_id=hospital.id, today=TODAY)
+        match_ids = [m.id for m in run.matches]
+        assert len(match_ids) == 1
+
+        session.rollback()
+
+        with SessionLocal() as fresh:
+            assert fresh.scalar(
+                select(func.count()).select_from(Match).where(Match.id.in_(match_ids))
+            ) == 0
+            assert fresh.get(BloodRequest, request.id) is None
+    finally:
+        session.rollback()
+        # Only does anything if run_matching committed; the FKs cascade from users.
+        if user_ids:
+            session.execute(delete(User).where(User.id.in_(user_ids)))
+            session.commit()
+        session.close()
