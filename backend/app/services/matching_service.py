@@ -6,20 +6,27 @@ import from here.
 The first stage of the pipeline is candidate selection: one SQL query narrows the
 donor table using every rule the database can check cheaply, then haversine distance
 refines the result in Python.
+
+The engine works on frozen dataclasses and must never receive SQLAlchemy objects.
+to_donor_spec and to_patient_spec are the only place that translation happens; the
+specs they return copy plain values and stay usable after the session is closed.
 """
 
 import math
 from collections.abc import Collection, Iterable
 from datetime import date, timedelta
+from uuid import UUID
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import case, select
+from sqlalchemy.orm import Session, contains_eager, joinedload
 
-from app.core.enums import BloodType
+from app.core.enums import BloodType, RequestStatus, Urgency
 from app.matching.compatibility import compatible_donors
 from app.matching.distance import haversine_km
-from app.matching.types import PatientSpec
+from app.matching.types import DonorSpec, PatientSpec
+from app.models.blood_request import BloodRequest
 from app.models.donor import Donor
+from app.models.patient import Patient
 from app.services.eligibility import (
     COOLDOWN_DAYS,
     MAX_AGE_YEARS,
@@ -34,6 +41,14 @@ BOX_SAFETY_MARGIN = 0.01
 # Below this cosine a degree of longitude is too short to bound meaningfully, so the
 # box spans every longitude instead.
 MIN_COS_LAT = 1e-6
+
+# Explicit rank rather than ORDER BY on the column: the Postgres enum is declared
+# ROUTINE, URGENT, CRITICAL, so its native sort order is the opposite of what we want.
+URGENCY_RANK: dict[Urgency, int] = {
+    Urgency.CRITICAL: 0,
+    Urgency.URGENT: 1,
+    Urgency.ROUTINE: 2,
+}
 
 
 def required_donor_types(patients: Iterable[PatientSpec]) -> set[BloodType]:
@@ -138,3 +153,77 @@ def find_candidate_donors(
         if haversine_km(center_lat, center_lon, donor.latitude, donor.longitude)
         <= radius_km
     ]
+
+
+def load_open_requests(
+    db: Session,
+    *,
+    hospital_id: UUID | None = None,
+    request_ids: Collection[UUID] | None = None,
+) -> list[BloodRequest]:
+    """Return open requests, most urgent first and oldest first within an urgency.
+
+    hospital_id restricts to requests for that hospital's patients; request_ids
+    restricts to those requests. Both may be combined; with neither, every open
+    request across all hospitals is returned.
+
+    Each request's patient and the patient's hospital are loaded in the same query,
+    so converting the result with to_patient_spec issues no further queries.
+    """
+    stmt = (
+        select(BloodRequest)
+        .join(BloodRequest.patient)
+        .options(contains_eager(BloodRequest.patient).joinedload(Patient.hospital))
+        .where(BloodRequest.status == RequestStatus.OPEN)
+        .order_by(
+            # Comparisons (not case(value=...)) so each enum goes through the column
+            # type and is sent as the stored name.
+            case(
+                *((BloodRequest.urgency == u, rank) for u, rank in URGENCY_RANK.items())
+            ),
+            BloodRequest.created_at,
+            BloodRequest.id,
+        )
+    )
+    if hospital_id is not None:
+        stmt = stmt.where(Patient.hospital_id == hospital_id)
+    if request_ids is not None:
+        stmt = stmt.where(BloodRequest.id.in_(request_ids))
+    return list(db.scalars(stmt).all())
+
+
+def to_donor_spec(donor: Donor) -> DonorSpec:
+    """Copy the fields the engine needs from a Donor row into a DonorSpec."""
+    return DonorSpec(
+        donor_id=donor.id,
+        blood_type=donor.blood_type,
+        lat=float(donor.latitude),
+        lon=float(donor.longitude),
+        last_donation=donor.last_donated_on,
+    )
+
+
+def to_patient_spec(request: BloodRequest) -> PatientSpec:
+    """Copy a BloodRequest, its patient's blood type and hospital location into a spec.
+
+    Raises ValueError naming the request if the patient or hospital is missing or the
+    hospital has no coordinates, so a None never reaches the engine.
+    """
+    patient = request.patient
+    if patient is None:
+        raise ValueError(f"Blood request {request.id} has no patient")
+    hospital = patient.hospital
+    if hospital is None:
+        raise ValueError(f"Blood request {request.id} has no hospital")
+    if hospital.latitude is None or hospital.longitude is None:
+        raise ValueError(
+            f"Blood request {request.id}: hospital {hospital.id} has no coordinates"
+        )
+    return PatientSpec(
+        request_id=request.id,
+        blood_type=patient.blood_type,
+        urgency=request.urgency,
+        units_needed=request.units,
+        hospital_lat=float(hospital.latitude),
+        hospital_lon=float(hospital.longitude),
+    )
