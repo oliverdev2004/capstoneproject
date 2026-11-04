@@ -1,5 +1,5 @@
 import random
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from faker import Faker
 from sqlalchemy import func, select
@@ -8,12 +8,55 @@ import app.models  # noqa: F401  (registers every table)
 from app.config import get_settings
 from app.core.security import hash_password
 from app.database import SessionLocal
+from app.models.blood_request import BloodRequest
 from app.models.donor import Donor
-from app.models.enums import BloodType, UserRole
+from app.models.enums import BloodType, RequestStatus, Urgency, UserRole
+from app.models.hospital import Hospital
+from app.models.patient import Patient
 from app.models.user import User
 
 DONOR_COUNT = 300
 DEMO_PASSWORD = "demo1234"
+
+# Seed for the hospital/patient step only, so the demo requests are reproducible
+# without changing what the donor step generates.
+DEMO_SEED = 42
+
+# Login phones use the 01 landline prefix; generated donor phones are all 7xxxxxxx,
+# so the two can never collide.
+DEMO_HOSPITALS = [
+    {
+        "name": "AUB Medical Center",
+        "phone": "01000001",
+        "address": "Cairo Street, Hamra, Beirut",
+        "latitude": 33.8988,
+        "longitude": 35.4836,
+        # (blood type, urgency, units)
+        "requests": [
+            (BloodType.A_POS, Urgency.CRITICAL, 2),
+            (BloodType.O_NEG, Urgency.URGENT, 1),
+            (BloodType.B_POS, Urgency.ROUTINE, 1),
+            (BloodType.AB_POS, Urgency.ROUTINE, 3),
+        ],
+    },
+    {
+        "name": "Saint George Hospital",
+        "phone": "01000002",
+        "address": "Youssef Sursock Street, Achrafieh, Beirut",
+        "latitude": 33.8926,
+        "longitude": 35.5174,
+        "requests": [
+            (BloodType.O_POS, Urgency.CRITICAL, 1),
+            (BloodType.A_NEG, Urgency.URGENT, 2),
+        ],
+    },
+]
+
+PATIENT_NOTES = {
+    Urgency.CRITICAL: "Active haemorrhage, transfusion needed urgently",
+    Urgency.URGENT: "Scheduled surgery, blood needed within the week",
+    Urgency.ROUTINE: "Chronic anaemia, routine top-up",
+}
 
 # Rough blood-type spread in the general population (weights, not exact percentages)
 BLOOD_WEIGHTS = {
@@ -89,13 +132,105 @@ def seed_donors(db):
         created += 1
     print(f"{created} donors created (total {donor_count + created})")
 
+
+def seed_hospitals_and_requests(db):
+    hospital_count = db.scalar(select(func.count()).select_from(Hospital))
+    if hospital_count:
+        print(f"Hospitals already seeded ({hospital_count}), skipping")
+        return
+
+    taken = set(
+        db.scalars(
+            select(User.phone).where(User.phone.in_([h["phone"] for h in DEMO_HOSPITALS]))
+        ).all()
+    )
+    if taken:
+        print(f"Hospital login phones already in use ({', '.join(sorted(taken))}), skipping")
+        return
+
+    rng = random.Random(DEMO_SEED)
+    fake = Faker()
+    fake.seed_instance(DEMO_SEED)
+    password_hash = hash_password(DEMO_PASSWORD)
+    today = date.today()
+    now = datetime.now(timezone.utc)
+
+    patients = requests = 0
+    for spec in DEMO_HOSPITALS:
+        user = User(
+            phone=spec["phone"], password_hash=password_hash, role=UserRole.HOSPITAL_STAFF
+        )
+        db.add(user)
+        db.flush()  # Hospital has no User relationship, so the id is needed up front
+        hospital = Hospital(
+            user_id=user.id,
+            name=spec["name"],
+            phone=spec["phone"],
+            address=spec["address"],
+            latitude=spec["latitude"],
+            longitude=spec["longitude"],
+        )
+        db.add(hospital)
+
+        for blood_type, urgency, units in spec["requests"]:
+            patient = Patient(
+                hospital=hospital,
+                full_name=fake.name(),
+                blood_type=blood_type,
+                notes=PATIENT_NOTES[urgency],
+            )
+            db.add(
+                BloodRequest(
+                    patient=patient,
+                    urgency=urgency,
+                    units=units,
+                    status=RequestStatus.OPEN,
+                    required_by=(
+                        today + timedelta(days=rng.randint(2, 5))
+                        if urgency == Urgency.CRITICAL
+                        else None
+                    ),
+                    # Staggered so "oldest first" ordering is meaningful; a single
+                    # transaction would otherwise give every row the same now().
+                    created_at=now - timedelta(hours=rng.randint(1, 72)),
+                )
+            )
+            patients += 1
+            requests += 1
+        print(f"Hospital '{spec['name']}' created, login phone {spec['phone']}")
+    print(f"{patients} patients and {requests} open requests created")
+
+
+def print_summary(db):
+    hospitals = db.scalar(select(func.count()).select_from(Hospital))
+    patients = db.scalar(select(func.count()).select_from(Patient))
+    open_requests = db.scalar(
+        select(func.count())
+        .select_from(BloodRequest)
+        .where(BloodRequest.status == RequestStatus.OPEN)
+    )
+    logins = db.execute(
+        select(Hospital.name, User.phone)
+        .join(User, Hospital.user_id == User.id)
+        .order_by(Hospital.name)
+    ).all()
+
+    print()
+    print(f"Hospitals: {hospitals}, patients: {patients}, open requests: {open_requests}")
+    print(f"Hospital logins (password {DEMO_PASSWORD}):")
+    for name, phone in logins:
+        print(f"  {name}: {phone}")
+
+
 def main():
     settings = get_settings()
     db = SessionLocal()
     try:
         seed_super_admin(db, settings)
         seed_donors(db)
+        seed_hospitals_and_requests(db)
         db.commit()
+        print_summary(db)
     finally:
         db.close()
 
