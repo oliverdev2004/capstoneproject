@@ -1,0 +1,22 @@
+import uuid
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class HospitalOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    name: str
+    phone: str
+    address: str
+    latitude: float
+    longitude: float
+
+
+class HospitalUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=200)
+    phone: str | None = Field(default=None, pattern=r"^\d{8}$")
+    address: str | None = Field(default=None, min_length=5, max_length=300)
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)

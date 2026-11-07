@@ -1,10 +1,11 @@
 ﻿from fastapi import FastAPI
 
-from app.api.routes import auth, donors, matching
+from app.api.routes import auth, donors, hospitals, matching
 
 app = FastAPI(title="Blood Donor Management & Matching System")
 app.include_router(auth.router)
 app.include_router(donors.router)
+app.include_router(hospitals.router)
 app.include_router(matching.router)
 
 
