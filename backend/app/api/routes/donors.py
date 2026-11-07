@@ -46,7 +46,7 @@ def update_my_profile(
     db: Session = Depends(get_db),
 ):
     donor = _my_donor(user, db)
-    for field, value in body.model_dump(exclude_none=True).items():
+    for field, value in body.model_dump(exclude_unset=True).items():
         setattr(donor, field, value)
     db.commit()
     db.refresh(donor)

@@ -113,15 +113,15 @@ def test_hospital_b_cannot_read_hospital_a_patient(accounts):
     a, b = _login(PHONE_A), _login(PHONE_B)
     patient_id = _create_patient(a)
 
-    assert client.get(f"/patients/{patient_id}", headers=b).status_code == 403
+    assert client.get(f"/patients/{patient_id}", headers=b).status_code == 404
 
 
 def test_hospital_b_cannot_update_or_delete_hospital_a_patient(accounts):
     a, b = _login(PHONE_A), _login(PHONE_B)
     patient_id = _create_patient(a)
 
-    assert client.patch(f"/patients/{patient_id}", json={"notes": "hacked"}, headers=b).status_code == 403
-    assert client.delete(f"/patients/{patient_id}", headers=b).status_code == 403
+    assert client.patch(f"/patients/{patient_id}", json={"notes": "hacked"}, headers=b).status_code == 404
+    assert client.delete(f"/patients/{patient_id}", headers=b).status_code == 404
 
     still_there = client.get(f"/patients/{patient_id}", headers=a)
     assert still_there.status_code == 200
@@ -145,7 +145,7 @@ def test_hospital_b_cannot_create_request_for_hospital_a_patient(accounts):
         json={"patient_id": patient_id, "urgency": "urgent", "units": 1},
         headers=b,
     )
-    assert response.status_code == 403
+    assert response.status_code == 404
 
 
 def test_request_list_only_shows_own_hospital_requests(accounts):
@@ -171,7 +171,7 @@ def test_hospital_b_cannot_change_hospital_a_match_status(accounts):
     match_id = _create_match(request_id, _create_donor())
 
     response = client.patch(f"/matches/{match_id}", json={"status": "contacted"}, headers=b)
-    assert response.status_code == 403
+    assert response.status_code == 404
 
     # The owning hospital can still make the change.
     response = client.patch(f"/matches/{match_id}", json={"status": "contacted"}, headers=a)

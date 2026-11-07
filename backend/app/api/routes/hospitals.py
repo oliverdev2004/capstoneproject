@@ -34,7 +34,7 @@ def update_my_hospital(
     db: Session = Depends(get_db),
 ):
     hospital = _my_hospital(user, db)
-    for field, value in body.model_dump(exclude_none=True).items():
+    for field, value in body.model_dump(exclude_unset=True).items():
         setattr(hospital, field, value)
     db.commit()
     db.refresh(hospital)

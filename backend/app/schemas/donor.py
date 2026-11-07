@@ -49,15 +49,18 @@ class DonorOut(BaseModel):
 
 
 class DonorUpdate(BaseModel):
+    # last_donated_on cannot be set here. It is recorded when a hospital marks a donation,
+    # so a donor cannot clear or backdate their own cooldown. Unknown fields are rejected.
+    model_config = ConfigDict(extra="forbid")
+
     weight_kg: int | None = Field(default=None, ge=50, le=300)
     latitude: float | None = Field(default=None, ge=-90, le=90)
     longitude: float | None = Field(default=None, ge=-180, le=180)
     is_available: bool | None = None
-    last_donated_on: date | None = None
 
-    @field_validator("last_donated_on")
+    @field_validator("weight_kg", "latitude", "longitude", "is_available")
     @classmethod
-    def check_last_donation(cls, value: date | None) -> date | None:
-        if value is not None and value > date.today():
-            raise ValueError("Last donation date cannot be in the future")
+    def required_when_sent(cls, value):
+        if value is None:
+            raise ValueError("This field cannot be cleared")
         return value

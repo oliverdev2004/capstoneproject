@@ -1,4 +1,5 @@
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.enums import UserRole
@@ -33,6 +34,11 @@ def create_donor(db: Session, data: DonorSignup) -> Donor:
         last_donated_on=data.last_donated_on,
     )
     db.add(donor)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        # A concurrent signup with the same phone got there first.
+        db.rollback()
+        raise PhoneAlreadyRegistered(data.phone)
     db.refresh(donor)
     return donor

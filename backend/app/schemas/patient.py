@@ -1,6 +1,6 @@
 import uuid
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core.enums import BloodType
 
@@ -15,6 +15,13 @@ class PatientUpdate(BaseModel):
     full_name: str | None = Field(default=None, min_length=2, max_length=200)
     blood_type: BloodType | None = None
     notes: str | None = Field(default=None, max_length=500)
+
+    @field_validator("full_name", "blood_type")
+    @classmethod
+    def required_when_sent(cls, value):
+        if value is None:
+            raise ValueError("This field cannot be cleared")
+        return value
 
 
 class PatientOut(BaseModel):

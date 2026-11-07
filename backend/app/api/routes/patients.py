@@ -1,12 +1,14 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_hospital_scope, require_role
-from app.core.enums import UserRole
+from app.core.enums import MatchStatus, RequestStatus, UserRole
 from app.database import get_db
+from app.models.blood_request import BloodRequest
+from app.models.match import Match
 from app.models.patient import Patient
 from app.models.user import User
 from app.schemas.patient import PatientIn, PatientOut, PatientUpdate
@@ -27,12 +29,28 @@ def _get_patient_for_hospital(db: Session, patient_id: uuid.UUID, hospital_id: u
     patient = db.get(Patient, patient_id)
     if patient is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
+    # Another hospital's patient is reported as missing, so its existence is not revealed.
     if patient.hospital_id != hospital_id:
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="This patient belongs to another hospital",
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Patient not found",
         )
     return patient
+
+
+def _has_committed_matches(db: Session, patient_id: uuid.UUID) -> bool:
+    """True if one of the patient's open requests has a contacted or donated match."""
+    count = db.scalar(
+        select(func.count())
+        .select_from(Match)
+        .join(Match.request)
+        .where(
+            BloodRequest.patient_id == patient_id,
+            BloodRequest.status == RequestStatus.OPEN,
+            Match.status.in_((MatchStatus.CONTACTED, MatchStatus.DONATED)),
+        )
+    )
+    return bool(count)
 
 
 @router.post("", response_model=PatientOut, status_code=status.HTTP_201_CREATED)
@@ -74,8 +92,31 @@ def update_patient(
     db: Session = Depends(get_db),
 ):
     patient = _get_patient_for_hospital(db, patient_id, hospital_id)
-    for field, value in body.model_dump(exclude_none=True).items():
+    changes = body.model_dump(exclude_unset=True)
+    # Sending the current blood type again is not a change.
+    blood_type_changed = "blood_type" in changes and changes["blood_type"] != patient.blood_type
+    if blood_type_changed and _has_committed_matches(db, patient.id):
+        # Contacted or donated donors were matched on the old blood type, so changing it
+        # could leave them incompatible with the patient.
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The blood type cannot be changed while donors are contacted or have donated for this patient",
+        )
+    for field, value in changes.items():
         setattr(patient, field, value)
+    if blood_type_changed:
+        # Suggestions were made for the old blood type, so they no longer apply.
+        db.execute(
+            delete(Match).where(
+                Match.request_id.in_(
+                    select(BloodRequest.id).where(
+                        BloodRequest.patient_id == patient.id,
+                        BloodRequest.status == RequestStatus.OPEN,
+                    )
+                ),
+                Match.status == MatchStatus.SUGGESTED,
+            )
+        )
     db.commit()
     db.refresh(patient)
     return patient
@@ -88,5 +129,20 @@ def delete_patient(
     db: Session = Depends(get_db),
 ):
     patient = _get_patient_for_hospital(db, patient_id, hospital_id)
+    donated = db.scalar(
+        select(func.count())
+        .select_from(Match)
+        .join(Match.request)
+        .where(
+            BloodRequest.patient_id == patient.id,
+            Match.status.in_((MatchStatus.CONTACTED, MatchStatus.DONATED)),
+        )
+    ) or 0
+    if donated:
+        # Deleting would also delete the donation history, so keep the patient.
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This patient has contacted or donated matches and cannot be deleted",
+        )
     db.delete(patient)
     db.commit()

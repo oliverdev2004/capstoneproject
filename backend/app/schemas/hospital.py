@@ -1,6 +1,6 @@
 import uuid
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class HospitalOut(BaseModel):
@@ -20,3 +20,10 @@ class HospitalUpdate(BaseModel):
     address: str | None = Field(default=None, min_length=5, max_length=300)
     latitude: float | None = Field(default=None, ge=-90, le=90)
     longitude: float | None = Field(default=None, ge=-180, le=180)
+
+    @field_validator("name", "phone", "address", "latitude", "longitude")
+    @classmethod
+    def required_when_sent(cls, value):
+        if value is None:
+            raise ValueError("This field cannot be cleared")
+        return value

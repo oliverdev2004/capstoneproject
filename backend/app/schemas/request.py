@@ -1,7 +1,7 @@
 import uuid
 from datetime import date, datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core.enums import MatchStatus, RequestStatus, Urgency
 
@@ -11,6 +11,13 @@ class RequestIn(BaseModel):
     urgency: Urgency
     units: int = Field(default=1, ge=1, le=10)
     required_by: date | None = None
+
+    @field_validator("required_by")
+    @classmethod
+    def not_in_the_past(cls, value: date | None) -> date | None:
+        if value is not None and value < date.today():
+            raise ValueError("Required-by date cannot be in the past")
+        return value
 
 
 class RequestOut(BaseModel):
