@@ -1,6 +1,7 @@
+import uuid
 from datetime import date
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core.enums import BloodType
 
@@ -24,6 +25,35 @@ class DonorSignup(BaseModel):
         if not 18 <= age <= 65:
             raise ValueError("Donor must be between 18 and 65 years old")
         return value
+
+    @field_validator("last_donated_on")
+    @classmethod
+    def check_last_donation(cls, value: date | None) -> date | None:
+        if value is not None and value > date.today():
+            raise ValueError("Last donation date cannot be in the future")
+        return value
+
+
+class DonorOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    full_name: str
+    date_of_birth: date
+    weight_kg: int
+    blood_type: BloodType
+    latitude: float
+    longitude: float
+    is_available: bool
+    last_donated_on: date | None
+
+
+class DonorUpdate(BaseModel):
+    weight_kg: int | None = Field(default=None, ge=50, le=300)
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
+    is_available: bool | None = None
+    last_donated_on: date | None = None
 
     @field_validator("last_donated_on")
     @classmethod
