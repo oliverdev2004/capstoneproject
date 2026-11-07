@@ -1,0 +1,33 @@
+from datetime import date
+
+from pydantic import BaseModel, Field, field_validator
+
+from app.core.enums import BloodType
+
+
+class DonorSignup(BaseModel):
+    phone: str = Field(pattern=r"^\d{8}$")
+    password: str = Field(min_length=8, max_length=128)
+    full_name: str = Field(min_length=2, max_length=200)
+    date_of_birth: date
+    weight_kg: int = Field(ge=50, le=300)
+    blood_type: BloodType
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    last_donated_on: date | None = None
+
+    @field_validator("date_of_birth")
+    @classmethod
+    def check_age(cls, value: date) -> date:
+        today = date.today()
+        age = today.year - value.year - ((today.month, today.day) < (value.month, value.day))
+        if not 18 <= age <= 65:
+            raise ValueError("Donor must be between 18 and 65 years old")
+        return value
+
+    @field_validator("last_donated_on")
+    @classmethod
+    def check_last_donation(cls, value: date | None) -> date | None:
+        if value is not None and value > date.today():
+            raise ValueError("Last donation date cannot be in the future")
+        return value
