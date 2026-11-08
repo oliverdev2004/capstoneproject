@@ -41,11 +41,15 @@ class RequestNotOpen(Exception):
 
 
 class RequestClosed(Exception):
-    def __init__(self, current: RequestStatus):
+    def __init__(self, current: RequestStatus, new: MatchStatus = MatchStatus.CONTACTED):
         self.current = current
-        super().__init__(
-            f"This request is {current.value}, so donors cannot be contacted"
+        self.new = new
+        action = (
+            "donations cannot be recorded"
+            if new == MatchStatus.DONATED
+            else "donors cannot be contacted"
         )
+        super().__init__(f"This request is {current.value}, so {action}")
 
 
 class MatchNotFound(Exception):
@@ -202,9 +206,12 @@ def change_match_status(db: Session, match: Match, new_status: MatchStatus) -> M
 
     if new_status not in ALLOWED_TRANSITIONS.get(match.status, set()):
         raise InvalidStatusChange(match.status, new_status)
-    if new_status == MatchStatus.CONTACTED:
+    # Contacting and donating both need an open request: once it is fulfilled or
+    # cancelled, recording another donation would exceed or ignore what was asked for.
+    if new_status in (MatchStatus.CONTACTED, MatchStatus.DONATED):
         if request.status != RequestStatus.OPEN:
-            raise RequestClosed(request.status)
+            raise RequestClosed(request.status, new_status)
+    if new_status == MatchStatus.CONTACTED:
         _check_can_be_contacted(donor)
     if new_status == MatchStatus.DONATED:
         _check_can_donate(donor)
