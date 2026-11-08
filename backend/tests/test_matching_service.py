@@ -478,7 +478,9 @@ def test_contacted_match_survives_and_donor_is_withheld(db: Session) -> None:
 
     assert run.matches == []
     assert run.candidate_count == 0
-    assert set(run.unmatched_request_ids) == {first.id, second.id}
+    # first's only unit is covered by the contacted donor, so it is skipped rather than
+    # reported as unmatched.
+    assert run.unmatched_request_ids == (second.id,)
     assert [(m.id, m.status) for m in matches_for(db, first)] == [
         (contacted.id, MatchStatus.CONTACTED)
     ]
@@ -513,6 +515,109 @@ def test_declined_donor_remains_available_to_other_requests(db: Session) -> None
         (other_request.id, donor.id)
     ]
     assert run.unmatched_request_ids == (declined_request.id,)
+
+
+def suggested_for(db: Session, request: BloodRequest) -> list[Match]:
+    return [m for m in matches_for(db, request) if m.status is MatchStatus.SUGGESTED]
+
+
+def test_contacted_donor_reduces_units_still_needed(db: Session) -> None:
+    hospital = make_hospital(db, lat=SITE_A[0], lon=SITE_A[1])
+    request = make_request(db, hospital, units=2)
+    contacted_donor = make_donor_at(db, SITE_A, 1.0)  # closest, so preferred if allowed
+    for km in (5.0, 10.0, 15.0):
+        make_donor_at(db, SITE_A, km)
+    make_match(db, request, contacted_donor, MatchStatus.CONTACTED)
+
+    run = run_at(db, hospital)
+
+    assert run.patient_unit_count == 1
+    [new] = run.matches
+    assert new.donor_id != contacted_donor.id
+    assert [m.id for m in suggested_for(db, request)] == [new.id]
+    assert run.unmatched_request_ids == ()
+
+
+def test_fully_contacted_request_gets_no_suggestions(db: Session) -> None:
+    hospital = make_hospital(db, lat=SITE_A[0], lon=SITE_A[1])
+    request = make_request(db, hospital, units=2)
+    for km in (1.0, 2.0):
+        make_match(db, request, make_donor_at(db, SITE_A, km), MatchStatus.CONTACTED)
+    # A suggestion left over from before both units were covered, and a free donor.
+    make_match(db, request, make_donor_at(db, SITE_A, 3.0), MatchStatus.SUGGESTED)
+    make_donor_at(db, SITE_A, 4.0)
+
+    run = run_at(db, hospital)
+
+    assert run == MatchingRun([], (), 0.0, 0, 0)
+    assert suggested_for(db, request) == []
+    assert [m.status for m in matches_for(db, request)] == [MatchStatus.CONTACTED] * 2
+
+
+def test_request_covered_by_donation_is_skipped(db: Session) -> None:
+    hospital = make_hospital(db, lat=SITE_A[0], lon=SITE_A[1])
+    covered = make_request(db, hospital, units=1, created_at=T0)
+    other = make_request(db, hospital, units=1, created_at=T0 + timedelta(hours=1))
+    make_match(db, covered, make_donor_at(db, SITE_A, 1.0), MatchStatus.DONATED)
+    free_donor = make_donor_at(db, SITE_A, 2.0)
+
+    run = run_at(db, hospital)
+
+    # Only the other request is matched; the covered one is neither matched nor unmatched.
+    assert run.patient_unit_count == 1
+    assert [(m.request_id, m.donor_id) for m in run.matches] == [(other.id, free_donor.id)]
+    assert run.unmatched_request_ids == ()
+    assert suggested_for(db, covered) == []
+
+
+def test_rerun_leaves_contacted_donated_and_declined_rows_unchanged(db: Session) -> None:
+    hospital = make_hospital(db, lat=SITE_A[0], lon=SITE_A[1])
+    request = make_request(db, hospital, units=3)
+    declined_donor = make_donor_at(db, SITE_A, 1.0)
+    kept = [
+        make_match(db, request, make_donor_at(db, SITE_A, 2.0), MatchStatus.CONTACTED),
+        make_match(db, request, make_donor_at(db, SITE_A, 3.0), MatchStatus.DONATED),
+        make_match(db, request, declined_donor, MatchStatus.DECLINED),
+    ]
+    stale = make_match(db, request, make_donor_at(db, SITE_A, 4.0), MatchStatus.SUGGESTED)
+    make_donor_at(db, SITE_A, 5.0)
+
+    def snapshot() -> set[tuple]:
+        return {
+            (m.id, m.donor_id, m.status, m.score, m.distance_km)
+            for m in matches_for(db, request)
+            if m.status is not MatchStatus.SUGGESTED
+        }
+
+    before = snapshot()
+    assert len(before) == len(kept)
+
+    run = run_at(db, hospital)
+
+    db.expire_all()
+    assert snapshot() == before
+    # 3 units minus 1 contacted and 1 donated leaves 1, filled by someone new: not the
+    # donor who declined, and the old suggestion was replaced, not kept.
+    assert run.patient_unit_count == 1
+    [new] = suggested_for(db, request)
+    assert new.id != stale.id
+    assert new.donor_id != declined_donor.id
+
+
+def test_request_without_matches_keeps_full_units(db: Session) -> None:
+    hospital = make_hospital(db, lat=SITE_A[0], lon=SITE_A[1])
+    untouched = make_request(db, hospital, units=3, created_at=T0)
+    partly_covered = make_request(db, hospital, units=2, created_at=T0 + timedelta(hours=1))
+    make_match(db, partly_covered, make_donor_at(db, SITE_A, 1.0), MatchStatus.CONTACTED)
+    for km in (2.0, 3.0, 4.0, 5.0):
+        make_donor_at(db, SITE_A, km)
+
+    run = run_at(db, hospital)
+
+    # 3 units for the untouched request plus the 1 still needed by the other.
+    assert run.patient_unit_count == 4
+    assert sum(m.request_id == untouched.id for m in run.matches) == 3
+    assert sum(m.request_id == partly_covered.id for m in run.matches) == 1
 
 
 def test_two_hospitals_draw_on_their_own_donors(db: Session) -> None:

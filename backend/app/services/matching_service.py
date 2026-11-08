@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from uuid import UUID
 
-from sqlalchemy import case, delete, select
+from sqlalchemy import case, delete, func, select
 from sqlalchemy.orm import Session, contains_eager, joinedload
 
 from app.core.enums import BloodType, MatchStatus, RequestStatus, Urgency
@@ -308,6 +308,44 @@ def _committed_donor_ids(db: Session, donor_ids: Collection[UUID]) -> set[UUID]:
     return set(db.scalars(stmt).all())
 
 
+def _committed_units(db: Session, request_ids: Collection[UUID]) -> dict[UUID, int]:
+    """For each request, how many of its units already have a CONTACTED or DONATED donor."""
+    rows = db.execute(
+        select(Match.request_id, func.count())
+        .where(
+            Match.request_id.in_(request_ids),
+            Match.status.in_(COMMITTED_STATUSES),
+        )
+        .group_by(Match.request_id)
+    ).all()
+    return {request_id: count for request_id, count in rows}
+
+
+def _remaining_patient_specs(db: Session, requests: list[BloodRequest]) -> list[PatientSpec]:
+    """PatientSpecs asking only for the units no donor is committed to yet.
+
+    A request whose units are all covered by CONTACTED or DONATED donors is left out.
+    """
+    committed = _committed_units(db, [r.id for r in requests])
+    specs = []
+    for request in requests:
+        spec = to_patient_spec(request)
+        remaining = spec.units_needed - committed.get(request.id, 0)
+        if remaining > 0:
+            specs.append(dataclasses.replace(spec, units_needed=remaining))
+    return specs
+
+
+def _delete_suggestions(db: Session, request_ids: Collection[UUID]) -> None:
+    """Delete the SUGGESTED matches of these requests; other statuses are kept."""
+    db.execute(
+        delete(Match).where(
+            Match.request_id.in_(request_ids),
+            Match.status == MatchStatus.SUGGESTED,
+        )
+    )
+
+
 def _forbid_declined_pairs(db: Session, cost: CostMatrix) -> CostMatrix:
     """Return a copy of cost with inf wherever the donor has declined that request.
 
@@ -352,22 +390,31 @@ def run_matching(
     open request is matched in one system-wide run. weights defaults to
     DEFAULT_WEIGHTS and today to date.today().
 
+    Each request only asks for the units that no CONTACTED or DONATED donor covers yet,
+    and fully covered requests are skipped.
+
     New Match rows are added and flushed but not committed: the caller owns the
     transaction. CONTACTED, DONATED and DECLINED matches are never deleted.
     """
     weights = DEFAULT_WEIGHTS if weights is None else weights
     today = date.today() if today is None else today
 
+    empty_run = MatchingRun(
+        matches=[],
+        unmatched_request_ids=(),
+        total_cost=0.0,
+        candidate_count=0,
+        patient_unit_count=0,
+    )
     requests = load_open_requests(db, hospital_id=hospital_id, request_ids=request_ids)
     if not requests:
-        return MatchingRun(
-            matches=[],
-            unmatched_request_ids=(),
-            total_cost=0.0,
-            candidate_count=0,
-            patient_unit_count=0,
-        )
-    patients = [to_patient_spec(r) for r in requests]
+        return empty_run
+    patients = _remaining_patient_specs(db, requests)
+    if not patients:
+        # Every unit already has a committed donor, so leftover suggestions are stale.
+        _delete_suggestions(db, [r.id for r in requests])
+        db.flush()
+        return empty_run
 
     # Fetch with the same radius the cost matrix prices with, so they cannot disagree.
     candidates = _find_candidates_near_hospitals(
@@ -380,12 +427,9 @@ def run_matching(
     cost = _forbid_declined_pairs(db, cost)
     assignments = to_assignments(cost, solve_assignment(cost.matrix))
 
-    db.execute(
-        delete(Match).where(
-            Match.request_id.in_([p.request_id for p in patients]),
-            Match.status == MatchStatus.SUGGESTED,
-        )
-    )
+    # Covers skipped requests too, so a request that is now fully covered loses its
+    # leftover suggestions rather than keeping them.
+    _delete_suggestions(db, [r.id for r in requests])
 
     patients_by_id = {p.request_id: p for p in patients}
     donors_by_id = {d.donor_id: d for d in donors}
