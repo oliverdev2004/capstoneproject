@@ -4,6 +4,7 @@ from datetime import date
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core.enums import BloodType
+from app.services.eligibility import MAX_AGE_YEARS, MIN_AGE_YEARS, MIN_WEIGHT_KG, age_on
 
 
 class DonorSignup(BaseModel):
@@ -11,7 +12,7 @@ class DonorSignup(BaseModel):
     password: str = Field(min_length=8, max_length=128)
     full_name: str = Field(min_length=2, max_length=200)
     date_of_birth: date
-    weight_kg: int = Field(ge=50, le=300)
+    weight_kg: int = Field(ge=MIN_WEIGHT_KG, le=300)
     blood_type: BloodType
     latitude: float = Field(ge=-90, le=90)
     longitude: float = Field(ge=-180, le=180)
@@ -20,10 +21,11 @@ class DonorSignup(BaseModel):
     @field_validator("date_of_birth")
     @classmethod
     def check_age(cls, value: date) -> date:
-        today = date.today()
-        age = today.year - value.year - ((today.month, today.day) < (value.month, value.day))
-        if not 18 <= age <= 65:
-            raise ValueError("Donor must be between 18 and 65 years old")
+        age = age_on(value, date.today())
+        if not MIN_AGE_YEARS <= age <= MAX_AGE_YEARS:
+            raise ValueError(
+                f"Donor must be between {MIN_AGE_YEARS} and {MAX_AGE_YEARS} years old"
+            )
         return value
 
     @field_validator("last_donated_on")
@@ -53,7 +55,7 @@ class DonorUpdate(BaseModel):
     # so a donor cannot clear or backdate their own cooldown. Unknown fields are rejected.
     model_config = ConfigDict(extra="forbid")
 
-    weight_kg: int | None = Field(default=None, ge=50, le=300)
+    weight_kg: int | None = Field(default=None, ge=MIN_WEIGHT_KG, le=300)
     latitude: float | None = Field(default=None, ge=-90, le=90)
     longitude: float | None = Field(default=None, ge=-180, le=180)
     is_available: bool | None = None
