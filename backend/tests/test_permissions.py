@@ -208,6 +208,31 @@ def test_hospital_cannot_use_donor_profile_endpoints(client, accounts):
     assert client.get("/donors/me", headers=a).status_code == 403
 
 
+def test_hospital_update_rejects_unknown_fields(client, accounts):
+    a, b = _login(client, PHONE_A), _login(client, PHONE_B)
+    own = client.get("/hospitals/me", headers=a).json()
+    other = client.get("/hospitals/me", headers=b).json()
+
+    for body in ({"id": other["id"]}, {"user_id": other["id"], "name": "Taken over"}):
+        assert client.patch("/hospitals/me", json=body, headers=a).status_code == 422
+
+    assert client.get("/hospitals/me", headers=a).json() == own
+
+
+def test_patient_update_rejects_unknown_fields(client, accounts):
+    a, b = _login(client, PHONE_A), _login(client, PHONE_B)
+    patient_id = _create_patient(client, a)
+    other_hospital_id = client.get("/hospitals/me", headers=b).json()["id"]
+
+    for body in ({"hospital_id": other_hospital_id}, {"id": patient_id, "notes": "moved"}):
+        assert client.patch(f"/patients/{patient_id}", json=body, headers=a).status_code == 422
+
+    still_there = client.get(f"/patients/{patient_id}", headers=a)
+    assert still_there.status_code == 200
+    assert still_there.json()["notes"] is None
+    assert client.get(f"/patients/{patient_id}", headers=b).status_code == 404
+
+
 def test_requests_without_a_login_are_rejected(client, accounts):
     assert client.get("/patients").status_code == 401
     assert client.get("/requests").status_code == 401

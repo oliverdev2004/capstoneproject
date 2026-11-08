@@ -12,6 +12,9 @@ class PatientIn(BaseModel):
 
 
 class PatientUpdate(BaseModel):
+    # Unknown fields such as id or hospital_id are rejected rather than silently ignored.
+    model_config = ConfigDict(extra="forbid")
+
     full_name: str | None = Field(default=None, min_length=2, max_length=200)
     blood_type: BloodType | None = None
     notes: str | None = Field(default=None, max_length=500)

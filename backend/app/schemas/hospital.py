@@ -15,6 +15,9 @@ class HospitalOut(BaseModel):
 
 
 class HospitalUpdate(BaseModel):
+    # Unknown fields such as id or user_id are rejected rather than silently ignored.
+    model_config = ConfigDict(extra="forbid")
+
     name: str | None = Field(default=None, min_length=2, max_length=200)
     phone: str | None = Field(default=None, pattern=r"^\d{8}$")
     address: str | None = Field(default=None, min_length=5, max_length=300)
