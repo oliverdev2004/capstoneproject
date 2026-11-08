@@ -4,25 +4,15 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_hospital_scope, require_role
-from app.core.enums import MatchStatus, RequestStatus, UserRole
+from app.api.deps import get_caller_hospital
+from app.core.enums import MatchStatus, RequestStatus
 from app.database import get_db
 from app.models.blood_request import BloodRequest
 from app.models.match import Match
 from app.models.patient import Patient
-from app.models.user import User
 from app.schemas.patient import PatientIn, PatientOut, PatientUpdate
 
 router = APIRouter(prefix="/patients", tags=["patients"])
-
-
-def get_caller_hospital(
-    _user: User = Depends(require_role(UserRole.HOSPITAL_STAFF)),
-    scope: uuid.UUID | None = Depends(get_hospital_scope),
-) -> uuid.UUID:
-    if scope is None:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No hospital scope")
-    return scope
 
 
 def _get_patient_for_hospital(db: Session, patient_id: uuid.UUID, hospital_id: uuid.UUID) -> Patient:

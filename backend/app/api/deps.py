@@ -67,3 +67,13 @@ def get_hospital_scope(
         status_code=status.HTTP_403_FORBIDDEN,
         detail="Your role has no hospital scope",
     )
+
+
+def get_caller_hospital(
+    _user: User = Depends(require_role(UserRole.HOSPITAL_STAFF)),
+    scope: uuid.UUID | None = Depends(get_hospital_scope),
+) -> uuid.UUID:
+    """The caller's own hospital id. Only hospital staff may use routes that need it."""
+    if scope is None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No hospital scope")
+    return scope

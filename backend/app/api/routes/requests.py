@@ -3,7 +3,7 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.api.routes.patients import get_caller_hospital
+from app.api.deps import get_caller_hospital
 from app.database import get_db
 from app.schemas.request import MatchOut, MatchStatusIn, RequestIn, RequestOut
 from app.services.request_service import (
