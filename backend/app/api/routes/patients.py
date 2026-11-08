@@ -1,7 +1,7 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import delete, func, select
+from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_caller_hospital
@@ -119,20 +119,31 @@ def delete_patient(
     db: Session = Depends(get_db),
 ):
     patient = _get_patient_for_hospital(db, patient_id, hospital_id)
-    donated = db.scalar(
+    # A donation always blocks the delete, since deleting would erase that history.
+    # A contacted donor only blocks it while the request is open: once the request is
+    # fulfilled or cancelled, a leftover contacted match is no longer in progress.
+    blocking = db.scalar(
         select(func.count())
         .select_from(Match)
         .join(Match.request)
         .where(
             BloodRequest.patient_id == patient.id,
-            Match.status.in_((MatchStatus.CONTACTED, MatchStatus.DONATED)),
+            or_(
+                Match.status == MatchStatus.DONATED,
+                and_(
+                    Match.status == MatchStatus.CONTACTED,
+                    BloodRequest.status == RequestStatus.OPEN,
+                ),
+            ),
         )
     ) or 0
-    if donated:
-        # Deleting would also delete the donation history, so keep the patient.
+    if blocking:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="This patient has contacted or donated matches and cannot be deleted",
+            detail=(
+                "This patient has donated matches, or contacted donors on an open "
+                "request, and cannot be deleted"
+            ),
         )
     db.delete(patient)
     db.commit()

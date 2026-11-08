@@ -18,11 +18,13 @@ from app.main import app
 from app.models.hospital import Hospital
 from app.models.match import Match
 from app.models.user import User
+from tests.test_matching_service import make_donor_at
 
 PASSWORD = "test-pass-123"
 PHONE_A = "00000201"
 PHONE_B = "00000202"
 PHONE_DONOR = "00000203"
+HOSPITAL_SITE = (33.89, 35.5)  # where the accounts fixture places both hospitals
 
 
 @pytest.fixture
@@ -231,6 +233,61 @@ def test_patient_update_rejects_unknown_fields(client, accounts):
     assert still_there.status_code == 200
     assert still_there.json()["notes"] is None
     assert client.get(f"/patients/{patient_id}", headers=b).status_code == 404
+
+
+def _contacted_match(client, db, headers, request_id, km):
+    """A match for a new nearby donor on request_id, moved to CONTACTED."""
+    donor = make_donor_at(db, HOSPITAL_SITE, km)
+    match_id = _create_match(db, request_id, donor.id)
+    response = client.patch(f"/matches/{match_id}", json={"status": "contacted"}, headers=headers)
+    assert response.status_code == 200
+    return match_id
+
+
+def _donate(client, headers, match_id):
+    response = client.patch(f"/matches/{match_id}", json={"status": "donated"}, headers=headers)
+    assert response.status_code == 200
+
+
+def test_patient_can_be_deleted_when_only_closed_requests_have_contacted_matches(
+    client, db, accounts
+):
+    # A request only becomes FULFILLED through a donation, and a DONATED match always
+    # blocks the delete, so the closed request here is a cancelled one.
+    a = _login(client, PHONE_A)
+    patient_id = _create_patient(client, a)
+    request_id = _create_request(client, a, patient_id)
+    _contacted_match(client, db, a, request_id, 1.0)
+    assert client.post(f"/requests/{request_id}/cancel", headers=a).status_code == 200
+
+    assert client.delete(f"/patients/{patient_id}", headers=a).status_code == 204
+    assert client.get(f"/patients/{patient_id}", headers=a).status_code == 404
+
+
+def test_contacted_match_on_open_request_blocks_patient_delete(client, db, accounts):
+    a = _login(client, PHONE_A)
+    patient_id = _create_patient(client, a)
+    request_id = _create_request(client, a, patient_id)
+    _contacted_match(client, db, a, request_id, 1.0)
+
+    assert client.delete(f"/patients/{patient_id}", headers=a).status_code == 409
+    assert client.get(f"/patients/{patient_id}", headers=a).status_code == 200
+
+
+def test_donated_match_blocks_patient_delete(client, db, accounts):
+    # 1-unit request, two donors contacted, the first donates: the request is
+    # FULFILLED and the second donor stays CONTACTED. The donation keeps it blocked.
+    a = _login(client, PHONE_A)
+    patient_id = _create_patient(client, a)
+    request_id = _create_request(client, a, patient_id)
+    first = _contacted_match(client, db, a, request_id, 1.0)
+    _contacted_match(client, db, a, request_id, 2.0)
+    _donate(client, a, first)
+    statuses = [r["status"] for r in client.get("/requests", headers=a).json() if r["id"] == request_id]
+    assert statuses == ["fulfilled"]
+
+    assert client.delete(f"/patients/{patient_id}", headers=a).status_code == 409
+    assert client.get(f"/patients/{patient_id}", headers=a).status_code == 200
 
 
 def test_requests_without_a_login_are_rejected(client, accounts):
