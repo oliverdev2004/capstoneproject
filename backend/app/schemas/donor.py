@@ -1,10 +1,16 @@
 import uuid
-from datetime import date
+from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.core.enums import BloodType
-from app.services.eligibility import MAX_AGE_YEARS, MIN_AGE_YEARS, MIN_WEIGHT_KG, age_on
+from app.core.enums import BloodType, MatchStatus, Urgency
+from app.services.eligibility import (
+    MAX_AGE_YEARS,
+    MIN_AGE_YEARS,
+    MIN_WEIGHT_KG,
+    EligibilityStatus,
+    age_on,
+)
 
 
 class DonorSignup(BaseModel):
@@ -66,3 +72,23 @@ class DonorUpdate(BaseModel):
         if value is None:
             raise ValueError("This field cannot be cleared")
         return value
+
+
+class EligibilityOut(BaseModel):
+    """Whether the donor can donate today and, if not, why."""
+
+    status: EligibilityStatus
+    reasons: list[str]
+    # Set only when the 56-day cooldown is the one thing blocking the donor.
+    next_eligible_on: date | None
+
+
+class DonorHistoryItemOut(BaseModel):
+    """One time the donor was suggested for a hospital's request."""
+
+    match_id: uuid.UUID
+    hospital_name: str
+    urgency: Urgency
+    status: MatchStatus
+    distance_km: float
+    suggested_at: datetime
