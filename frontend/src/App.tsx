@@ -5,6 +5,7 @@ import { AuthProvider } from './context/AuthContext'
 import { ProtectedRoute } from './context/ProtectedRoute'
 import { useAuth } from './hooks/useAuth'
 import { HOME_PATH } from './lib/roles'
+import { DonorProfile } from './pages/donor/DonorProfile'
 import { Placeholder } from './pages/Placeholder'
 import { DonorSignup } from './pages/public/DonorSignup'
 import { Login } from './pages/public/Login'
@@ -25,7 +26,7 @@ function App() {
 
           <Route element={<AppLayout />}>
             <Route element={<ProtectedRoute roles={['donor']} />}>
-              <Route path="/donor" element={<Placeholder title="Donor home" />} />
+              <Route path="/donor" element={<DonorProfile />} />
             </Route>
             <Route element={<ProtectedRoute roles={['hospital_staff']} />}>
               <Route path="/hospital" element={<Placeholder title="Hospital dashboard" />} />
