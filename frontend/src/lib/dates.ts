@@ -10,3 +10,13 @@ export function formatDate(isoDate: string): string {
     year: 'numeric',
   })
 }
+
+// Formats a timestamp from the API (e.g. "2026-11-17T20:59:12Z") as "17 November 2026"
+// in the user's own time zone.
+export function formatDateTime(isoDateTime: string): string {
+  return new Date(isoDateTime).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  })
+}

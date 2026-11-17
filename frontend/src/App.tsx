@@ -1,10 +1,13 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 
 import { AppLayout } from './components/layout/AppLayout'
+import { DonorLayout } from './components/layout/DonorLayout'
 import { AuthProvider } from './context/AuthContext'
 import { ProtectedRoute } from './context/ProtectedRoute'
 import { useAuth } from './hooks/useAuth'
 import { HOME_PATH } from './lib/roles'
+import { DonorAvailability } from './pages/donor/DonorAvailability'
+import { DonorHistory } from './pages/donor/DonorHistory'
 import { DonorProfile } from './pages/donor/DonorProfile'
 import { Placeholder } from './pages/Placeholder'
 import { DonorSignup } from './pages/public/DonorSignup'
@@ -26,7 +29,11 @@ function App() {
 
           <Route element={<AppLayout />}>
             <Route element={<ProtectedRoute roles={['donor']} />}>
-              <Route path="/donor" element={<DonorProfile />} />
+              <Route path="/donor" element={<DonorLayout />}>
+                <Route index element={<DonorProfile />} />
+                <Route path="availability" element={<DonorAvailability />} />
+                <Route path="history" element={<DonorHistory />} />
+              </Route>
             </Route>
             <Route element={<ProtectedRoute roles={['hospital_staff']} />}>
               <Route path="/hospital" element={<Placeholder title="Hospital dashboard" />} />
