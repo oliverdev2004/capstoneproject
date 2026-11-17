@@ -1,19 +1,23 @@
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 
 import { errorMessage } from '../../api/client'
 import { DropIcon } from '../../components/layout/DropIcon'
 import { useAuth } from '../../hooks/useAuth'
+import {
+  alertClass,
+  fieldErrorClass,
+  inputClass,
+  labelClass,
+  primaryButtonClass,
+} from '../../lib/formStyles'
 import { HOME_PATH } from '../../lib/roles'
 
 interface LoginForm {
   phone: string
   password: string
 }
-
-const inputClass =
-  'w-full rounded-md border border-slate-300 px-3 py-2 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-100 aria-invalid:border-brand-600'
 
 export function Login() {
   const { user, login } = useAuth()
@@ -58,13 +62,13 @@ export function Login() {
           className="space-y-4 rounded-lg border border-slate-200 bg-white p-6 shadow-sm"
         >
           {serverError && (
-            <p role="alert" className="rounded-md bg-brand-50 px-3 py-2 text-sm text-brand-700">
+            <p role="alert" className={alertClass}>
               {serverError}
             </p>
           )}
 
           <div>
-            <label htmlFor="phone" className="mb-1 block text-sm font-medium">
+            <label htmlFor="phone" className={labelClass}>
               Phone number
             </label>
             <input
@@ -80,11 +84,11 @@ export function Login() {
                 pattern: { value: /^\s*\d{8}\s*$/, message: 'Phone numbers have 8 digits' },
               })}
             />
-            {errors.phone && <p className="mt-1 text-sm text-brand-700">{errors.phone.message}</p>}
+            {errors.phone && <p className={fieldErrorClass}>{errors.phone.message}</p>}
           </div>
 
           <div>
-            <label htmlFor="password" className="mb-1 block text-sm font-medium">
+            <label htmlFor="password" className={labelClass}>
               Password
             </label>
             <input
@@ -95,19 +99,20 @@ export function Login() {
               className={inputClass}
               {...register('password', { required: 'Enter your password' })}
             />
-            {errors.password && (
-              <p className="mt-1 text-sm text-brand-700">{errors.password.message}</p>
-            )}
+            {errors.password && <p className={fieldErrorClass}>{errors.password.message}</p>}
           </div>
 
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="w-full rounded-md bg-brand-600 px-4 py-2 font-medium text-white hover:bg-brand-700 disabled:opacity-60"
-          >
+          <button type="submit" disabled={isSubmitting} className={primaryButtonClass}>
             {isSubmitting ? 'Logging in…' : 'Log in'}
           </button>
         </form>
+
+        <p className="mt-4 text-center text-sm text-slate-500">
+          Want to donate blood?{' '}
+          <Link to="/signup" className="font-medium text-brand-700 hover:underline">
+            Sign up as a donor
+          </Link>
+        </p>
       </div>
     </main>
   )

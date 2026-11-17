@@ -6,6 +6,7 @@ import { ProtectedRoute } from './context/ProtectedRoute'
 import { useAuth } from './hooks/useAuth'
 import { HOME_PATH } from './lib/roles'
 import { Placeholder } from './pages/Placeholder'
+import { DonorSignup } from './pages/public/DonorSignup'
 import { Login } from './pages/public/Login'
 
 // "/" and unknown paths send a signed-in user home and everyone else to /login.
@@ -20,6 +21,7 @@ function App() {
       <AuthProvider>
         <Routes>
           <Route path="/login" element={<Login />} />
+          <Route path="/signup" element={<DonorSignup />} />
 
           <Route element={<AppLayout />}>
             <Route element={<ProtectedRoute roles={['donor']} />}>
