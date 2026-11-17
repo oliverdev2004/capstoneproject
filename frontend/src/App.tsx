@@ -1,8 +1,42 @@
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+
+import { AppLayout } from './components/layout/AppLayout'
+import { AuthProvider } from './context/AuthContext'
+import { ProtectedRoute } from './context/ProtectedRoute'
+import { useAuth } from './hooks/useAuth'
+import { HOME_PATH } from './lib/roles'
+import { Placeholder } from './pages/Placeholder'
+import { Login } from './pages/public/Login'
+
+// "/" and unknown paths send a signed-in user home and everyone else to /login.
+function HomeRedirect() {
+  const { user } = useAuth()
+  return <Navigate to={user ? HOME_PATH[user.role] : '/login'} replace />
+}
+
 function App() {
   return (
-    <main className="flex min-h-screen items-center justify-center p-4">
-      <h1 className="text-2xl font-semibold text-brand-700">Blood Donor System</h1>
-    </main>
+    <BrowserRouter>
+      <AuthProvider>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+
+          <Route element={<AppLayout />}>
+            <Route element={<ProtectedRoute roles={['donor']} />}>
+              <Route path="/donor" element={<Placeholder title="Donor home" />} />
+            </Route>
+            <Route element={<ProtectedRoute roles={['hospital_staff']} />}>
+              <Route path="/hospital" element={<Placeholder title="Hospital dashboard" />} />
+            </Route>
+            <Route element={<ProtectedRoute roles={['super_admin']} />}>
+              <Route path="/admin" element={<Placeholder title="Admin panel" />} />
+            </Route>
+          </Route>
+
+          <Route path="*" element={<HomeRedirect />} />
+        </Routes>
+      </AuthProvider>
+    </BrowserRouter>
   )
 }
 
