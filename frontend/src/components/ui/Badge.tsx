@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 
-import type { MatchStatus, Urgency } from '../../types'
+import { REQUEST_STATUS_LABEL, URGENCY_LABEL } from '../../lib/enums'
+import type { MatchStatus, RequestStatus, Urgency } from '../../types'
 
 export type BadgeTone = 'neutral' | 'muted' | 'info' | 'success' | 'warning' | 'danger'
 
@@ -38,13 +39,22 @@ export function StatusBadge({ status }: { status: MatchStatus }) {
 
 // The donor's history page shows urgency as coloured text (red, amber, slate); these
 // are the same colours as badges.
-const URGENCY: Record<Urgency, { label: string; tone: BadgeTone }> = {
-  critical: { label: 'Critical', tone: 'danger' },
-  urgent: { label: 'Urgent', tone: 'warning' },
-  routine: { label: 'Routine', tone: 'neutral' },
+const URGENCY_TONE: Record<Urgency, BadgeTone> = {
+  critical: 'danger',
+  urgent: 'warning',
+  routine: 'neutral',
 }
 
 export function UrgencyBadge({ urgency }: { urgency: Urgency }) {
-  const { label, tone } = URGENCY[urgency]
-  return <Badge tone={tone}>{label}</Badge>
+  return <Badge tone={URGENCY_TONE[urgency]}>{URGENCY_LABEL[urgency]}</Badge>
+}
+
+const REQUEST_STATUS_TONE: Record<RequestStatus, BadgeTone> = {
+  open: 'info',
+  fulfilled: 'success',
+  cancelled: 'muted',
+}
+
+export function RequestStatusBadge({ status }: { status: RequestStatus }) {
+  return <Badge tone={REQUEST_STATUS_TONE[status]}>{REQUEST_STATUS_LABEL[status]}</Badge>
 }
