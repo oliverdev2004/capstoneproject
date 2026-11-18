@@ -13,10 +13,30 @@ export type DonorUpdate = Schemas['DonorUpdate']
 export type Eligibility = Schemas['EligibilityOut']
 export type DonorHistoryItem = Schemas['DonorHistoryItemOut']
 
+export type HospitalOut = Schemas['HospitalOut']
+export type HospitalUpdate = Schemas['HospitalUpdate']
+
+export type PatientOut = Schemas['PatientOut']
+export type PatientIn = Schemas['PatientIn']
+export type PatientUpdate = Schemas['PatientUpdate']
+
+export type RequestOut = Schemas['RequestOut']
+export type RequestIn = Schemas['RequestIn']
+
+export type MatchingRunIn = Schemas['MatchingRunIn']
+export type MatchingRunOut = Schemas['MatchingRunOut']
+export type UnmatchedUnitOut = Schemas['UnmatchedUnitOut']
+export type RequestSuggestionsOut = Schemas['RequestSuggestionsOut']
+export type DonorSuggestionOut = Schemas['DonorSuggestionOut']
+
+export type MatchStatusIn = Schemas['MatchStatusIn']
+export type MatchOut = Schemas['MatchOut']
+
 export type BloodType = DonorOut['blood_type']
 export type EligibilityStatus = Eligibility['status']
 export type MatchStatus = DonorHistoryItem['status']
 export type Urgency = DonorHistoryItem['urgency']
+export type RequestStatus = RequestOut['status']
 
 // The role travels inside the access token, not in a response body, so it is not in
 // the OpenAPI schema. Keep in sync with UserRole in backend/app/core/enums.py.

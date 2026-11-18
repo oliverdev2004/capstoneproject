@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 
 import { AppLayout } from './components/layout/AppLayout'
 import { DonorLayout } from './components/layout/DonorLayout'
+import { HospitalLayout } from './components/layout/HospitalLayout'
 import { AuthProvider } from './context/AuthContext'
 import { ProtectedRoute } from './context/ProtectedRoute'
 import { useAuth } from './hooks/useAuth'
@@ -9,6 +10,10 @@ import { HOME_PATH } from './lib/roles'
 import { DonorAvailability } from './pages/donor/DonorAvailability'
 import { DonorHistory } from './pages/donor/DonorHistory'
 import { DonorProfile } from './pages/donor/DonorProfile'
+import { Dashboard } from './pages/hospital/Dashboard'
+import { PatientList } from './pages/hospital/PatientList'
+import { RequestDetail } from './pages/hospital/RequestDetail'
+import { RunMatching } from './pages/hospital/RunMatching'
 import { Placeholder } from './pages/Placeholder'
 import { DonorSignup } from './pages/public/DonorSignup'
 import { Login } from './pages/public/Login'
@@ -36,7 +41,12 @@ function App() {
               </Route>
             </Route>
             <Route element={<ProtectedRoute roles={['hospital_staff']} />}>
-              <Route path="/hospital" element={<Placeholder title="Hospital dashboard" />} />
+              <Route path="/hospital" element={<HospitalLayout />}>
+                <Route index element={<Dashboard />} />
+                <Route path="patients" element={<PatientList />} />
+                <Route path="matching" element={<RunMatching />} />
+                <Route path="requests/:requestId" element={<RequestDetail />} />
+              </Route>
             </Route>
             <Route element={<ProtectedRoute roles={['super_admin']} />}>
               <Route path="/admin" element={<Placeholder title="Admin panel" />} />
