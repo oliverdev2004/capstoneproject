@@ -11,6 +11,7 @@ from app.database import get_db
 from app.models.enums import UserRole
 from app.models.hospital import Hospital
 from app.models.user import User
+from app.services.auth_service import SUSPENDED_MESSAGE
 
 bearer_scheme = HTTPBearer()
 
@@ -30,8 +31,16 @@ def get_current_user(
     except (JWTError, KeyError, ValueError):
         raise unauthorized
     user = db.get(User, user_id)
-    if user is None or not user.is_active:
+    if user is None:
         raise unauthorized
+    if not user.is_active:
+        # Checked on every request, so suspending an account ends its existing tokens
+        # at once. 401 so clients drop the session and go back to the login page.
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=SUSPENDED_MESSAGE,
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     return user
 
 

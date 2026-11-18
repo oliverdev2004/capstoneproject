@@ -39,8 +39,10 @@ from app.matching.hungarian import solve_assignment
 from app.matching.types import DonorSpec, PatientSpec
 from app.models.blood_request import BloodRequest
 from app.models.donor import Donor
+from app.models.hospital import Hospital
 from app.models.match import Match
 from app.models.patient import Patient
+from app.models.user import User
 from app.services.eligibility import (
     COOLDOWN_DAYS,
     MAX_AGE_YEARS,
@@ -201,14 +203,24 @@ def load_open_requests(
     restricts to those requests. Both may be combined; with neither, every open
     request across all hospitals is returned.
 
+    Requests of a suspended hospital (its staff account is inactive) are left out:
+    they stay open and keep their matches, and are matched again once the hospital is
+    reactivated.
+
     Each request's patient and the patient's hospital are loaded in the same query,
     so converting the result with to_patient_spec issues no further queries.
     """
+    active_hospital_ids = (
+        select(Hospital.id).join(User, Hospital.user_id == User.id).where(User.is_active.is_(True))
+    )
     stmt = (
         select(BloodRequest)
         .join(BloodRequest.patient)
         .options(contains_eager(BloodRequest.patient).joinedload(Patient.hospital))
-        .where(BloodRequest.status == RequestStatus.OPEN)
+        .where(
+            BloodRequest.status == RequestStatus.OPEN,
+            Patient.hospital_id.in_(active_hospital_ids),
+        )
         .order_by(
             # Comparisons (not case(value=...)) so each enum goes through the column
             # type and is sent as the stored name.
