@@ -2,7 +2,8 @@
 //
 // - Adds the access token to each request.
 // - On a 401, swaps the refresh token for a new pair at /auth/refresh and retries the
-//   request once. Calls that fail together share a single refresh.
+//   request once. Calls that fail together share a single refresh, and a call that
+//   fails after a refresh already happened just retries with the new token.
 // - If the refresh fails too, clears the tokens and tells the app the session ended.
 import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios'
 
@@ -52,6 +53,15 @@ api.interceptors.response.use(
       throw error
     }
     original._retried = true
+
+    // A request sent with an older token can fail after another call already refreshed
+    // it. Retry with the current token instead of refreshing a second time.
+    const sentToken = String(original.headers.Authorization ?? '').replace(/^Bearer /, '')
+    const currentToken = getAccessToken()
+    if (currentToken && currentToken !== sentToken) {
+      original.headers.Authorization = `Bearer ${currentToken}`
+      return api(original)
+    }
 
     try {
       refreshInFlight ??= refreshAccessToken().finally(() => {

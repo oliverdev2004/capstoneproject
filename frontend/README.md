@@ -1,5 +1,26 @@
 # React + TypeScript + Vite
 
+## Regenerating the API types
+
+`src/types/api.ts` is generated from the backend's OpenAPI schema. Never edit it by
+hand. Regenerate it whenever a backend route or schema changes:
+
+1. In `backend/`, with the venv active, export the schema to `frontend/openapi.json`
+   (no database connection needed):
+
+   ```sh
+   python export_openapi.py
+   ```
+
+2. In `frontend/`, generate the TypeScript types from that file:
+
+   ```sh
+   npm run gen:types
+   ```
+
+Commit `openapi.json` and `src/types/api.ts` together. Friendly names for the
+generated types live in `src/types/index.ts`.
+
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
 Currently, two official plugins are available:

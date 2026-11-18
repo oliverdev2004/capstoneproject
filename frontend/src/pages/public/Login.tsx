@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation } from 'react-router-dom'
 
 import { errorMessage } from '../../api/client'
 import { DropIcon } from '../../components/layout/DropIcon'
@@ -21,7 +21,6 @@ interface LoginForm {
 
 export function Login() {
   const { user, login } = useAuth()
-  const navigate = useNavigate()
   const location = useLocation()
   const [serverError, setServerError] = useState<string | null>(null)
   const {
@@ -30,16 +29,19 @@ export function Login() {
     formState: { errors, isSubmitting },
   } = useForm<LoginForm>()
 
-  if (user) return <Navigate to={HOME_PATH[user.role]} replace />
+  // Once signed in (here, after login() below sets the user), go back to the page that
+  // sent us here, but only if it belongs to this role; otherwise go to the role's home.
+  if (user) {
+    const from = (location.state as { from?: string } | null)?.from
+    const home = HOME_PATH[user.role]
+    const ownPage = from === home || from?.startsWith(`${home}/`)
+    return <Navigate to={ownPage ? from! : home} replace />
+  }
 
   const onSubmit = handleSubmit(async ({ phone, password }) => {
     setServerError(null)
     try {
-      const signedIn = await login(phone.trim(), password)
-      // Go back to the page that sent us here, but only if this role may open it.
-      const from = (location.state as { from?: string } | null)?.from
-      const home = HOME_PATH[signedIn.role]
-      navigate(from?.startsWith(home) ? from : home, { replace: true })
+      await login(phone.trim(), password)
     } catch (error) {
       setServerError(errorMessage(error, 'Could not log in'))
     }
