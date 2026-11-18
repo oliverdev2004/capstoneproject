@@ -1,6 +1,6 @@
 import { isAxiosError } from 'axios'
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 
 import { errorMessage } from '../../api/client'
 import { RequestForm } from '../../components/hospital/RequestForm'
@@ -32,7 +32,12 @@ export function PatientList() {
   const requests = useRequests()
   const deletePatient = useDeletePatient()
   const cancelRequest = useCancelRequest()
-  const [dialog, setDialog] = useState<Dialog | null>(null)
+  const location = useLocation()
+  const navigate = useNavigate()
+  // The dashboard's "Add patient" links here with { addPatient: true } to open the form.
+  const [dialog, setDialog] = useState<Dialog | null>(() =>
+    (location.state as { addPatient?: boolean } | null)?.addPatient ? { kind: 'add' } : null,
+  )
 
   // Requests grouped by patient, newest first (the order the API returns them in).
   const requestsByPatient = useMemo(() => {
@@ -50,7 +55,11 @@ export function PatientList() {
     cancelRequest.reset()
     setDialog(next)
   }
-  const close = () => setDialog(null)
+  const close = () => {
+    setDialog(null)
+    // Forget the dashboard's request, so a reload or Back does not open the form again.
+    if (location.state) navigate(location.pathname, { replace: true, state: null })
+  }
 
   const columns: Column<PatientOut>[] = [
     {

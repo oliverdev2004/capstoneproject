@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import {
   cancelRequest,
@@ -142,6 +142,18 @@ export function useSuggestions(requestId: string) {
   return useQuery({
     queryKey: hospitalKeys.suggestions(requestId),
     queryFn: () => getSuggestions(requestId),
+  })
+}
+
+// The donors of several requests at once: one call per request, run in parallel. Uses
+// the same cache entries as useSuggestions, so a request page opened afterwards shows
+// its donors at once, and the mutations' invalidation refreshes these too.
+export function useSuggestionsFor(requestIds: string[]) {
+  return useQueries({
+    queries: requestIds.map((requestId) => ({
+      queryKey: hospitalKeys.suggestions(requestId),
+      queryFn: () => getSuggestions(requestId),
+    })),
   })
 }
 
