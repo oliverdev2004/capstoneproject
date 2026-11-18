@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 
 import { errorMessage } from '../../api/client'
 import { RequestForm } from '../../components/hospital/RequestForm'
+import { RequiredBy } from '../../components/hospital/RequiredBy'
 import {
   Button,
   ConfirmDialog,
@@ -14,8 +15,6 @@ import {
   type Column,
 } from '../../components/ui'
 import { useCancelRequest, useDeletePatient, usePatients, useRequests } from '../../hooks/useHospital'
-import { formatDate } from '../../lib/dates'
-import { todayISO } from '../../lib/eligibility'
 import type { PatientOut, RequestOut } from '../../types'
 import { PatientForm } from './PatientForm'
 
@@ -248,17 +247,6 @@ function PatientRequests({
         </li>
       ))}
     </ul>
-  )
-}
-
-// "by 9 November 2026", in red with "overdue" when an open request is past its date.
-function RequiredBy({ date, open }: { date: string; open: boolean }) {
-  const overdue = open && date < todayISO()
-  return (
-    <span className={overdue ? 'font-medium text-brand-700' : 'text-slate-500'}>
-      by {formatDate(date)}
-      {overdue && ' (overdue)'}
-    </span>
   )
 }
 

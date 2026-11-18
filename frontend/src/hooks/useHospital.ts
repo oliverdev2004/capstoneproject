@@ -160,12 +160,14 @@ export function useRunMatching() {
 
 // Marking a donation can fulfil the request, and it removes that donor's suggestions on
 // every other request, so all requests' suggestions are refreshed, not only this one's.
+// Refreshed after a failure too: a 409 usually means someone else changed the request
+// or donor meanwhile, so the page is out of date.
 export function useUpdateMatchStatus() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ matchId, status }: { matchId: string; status: MatchStatus }) =>
       updateMatchStatus(matchId, status),
-    onSuccess: () =>
+    onSettled: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: hospitalKeys.requests }),
         queryClient.invalidateQueries({ queryKey: hospitalKeys.allSuggestions }),
