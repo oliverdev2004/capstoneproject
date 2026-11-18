@@ -32,6 +32,11 @@ export type DonorSuggestionOut = Schemas['DonorSuggestionOut']
 export type MatchStatusIn = Schemas['MatchStatusIn']
 export type MatchOut = Schemas['MatchOut']
 
+export type AdminHospitalOut = Schemas['AdminHospitalOut']
+export type AdminHospitalCreate = Schemas['AdminHospitalCreate']
+export type AdminHospitalUpdate = Schemas['AdminHospitalUpdate']
+export type HospitalStatus = AdminHospitalOut['status']
+
 export type BloodType = DonorOut['blood_type']
 export type EligibilityStatus = Eligibility['status']
 export type MatchStatus = DonorHistoryItem['status']

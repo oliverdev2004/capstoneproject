@@ -16,9 +16,11 @@ interface ConfirmDialogProps {
   loading?: boolean
   // Shown instead of the description when the action failed, e.g. the API's 409 message.
   error?: ReactNode
+  // "danger" for destructive actions; "primary" for ones that restore something.
+  confirmVariant?: 'danger' | 'primary'
 }
 
-// Asks before a destructive action. Used instead of window.confirm.
+// Asks before an action that matters. Used instead of window.confirm.
 export function ConfirmDialog({
   open,
   title,
@@ -28,6 +30,7 @@ export function ConfirmDialog({
   onClose,
   loading = false,
   error,
+  confirmVariant = 'danger',
 }: ConfirmDialogProps) {
   return (
     <Modal open={open} onClose={loading ? () => {} : onClose} title={title}>
@@ -44,7 +47,7 @@ export function ConfirmDialog({
             {error ? 'Close' : 'Keep it'}
           </Button>
           {!error && (
-            <Button variant="danger" onClick={onConfirm} loading={loading}>
+            <Button variant={confirmVariant} onClick={onConfirm} loading={loading}>
               {confirmLabel}
             </Button>
           )}
