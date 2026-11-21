@@ -281,6 +281,211 @@
         }
       }
     },
+    "/admin/donors": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List Donors",
+        "description": "Every donor, sorted by name, a page at a time. Phone numbers are not included.",
+        "operationId": "list_donors_admin_donors_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 25,
+              "title": "Page Size"
+            }
+          },
+          {
+            "name": "blood_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/BloodType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Blood Type"
+            }
+          },
+          {
+            "name": "available",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Available"
+            }
+          },
+          {
+            "name": "eligible",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Eligible"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Part of the name, any case",
+              "title": "Search"
+            },
+            "description": "Part of the name, any case"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDonorPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/donors/summary": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Donor Summary",
+        "description": "Donor counts for the whole system, in one grouped query.",
+        "operationId": "donor_summary_admin_donors_summary_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDonorSummary"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/admin/donors/{donor_id}/contact": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Donor Contact",
+        "description": "The donor's phone number. Kept apart from the list so contact details are only\nloaded when the admin asks for them.",
+        "operationId": "donor_contact_admin_donors__donor_id__contact_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "donor_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Donor Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDonorContact"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/login": {
       "post": {
         "tags": [
@@ -1120,6 +1325,195 @@
   },
   "components": {
     "schemas": {
+      "AdminDonorContact": {
+        "properties": {
+          "phone": {
+            "type": "string",
+            "title": "Phone"
+          }
+        },
+        "type": "object",
+        "required": [
+          "phone"
+        ],
+        "title": "AdminDonorContact"
+      },
+      "AdminDonorOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "full_name": {
+            "type": "string",
+            "title": "Full Name"
+          },
+          "blood_type": {
+            "$ref": "#/components/schemas/BloodType"
+          },
+          "is_available": {
+            "type": "boolean",
+            "title": "Is Available"
+          },
+          "eligible": {
+            "type": "boolean",
+            "title": "Eligible"
+          },
+          "eligibility_status": {
+            "$ref": "#/components/schemas/EligibilityStatus"
+          },
+          "next_eligible_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Eligible On"
+          },
+          "last_donated_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Donated On"
+          },
+          "donation_count": {
+            "type": "integer",
+            "title": "Donation Count"
+          },
+          "approx_latitude": {
+            "type": "number",
+            "title": "Approx Latitude"
+          },
+          "approx_longitude": {
+            "type": "number",
+            "title": "Approx Longitude"
+          },
+          "nearest_hospital": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nearest Hospital"
+          },
+          "nearest_hospital_km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nearest Hospital Km"
+          },
+          "account_active": {
+            "type": "boolean",
+            "title": "Account Active"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "full_name",
+          "blood_type",
+          "is_available",
+          "eligible",
+          "eligibility_status",
+          "next_eligible_on",
+          "last_donated_on",
+          "donation_count",
+          "approx_latitude",
+          "approx_longitude",
+          "nearest_hospital",
+          "nearest_hospital_km",
+          "account_active",
+          "created_at"
+        ],
+        "title": "AdminDonorOut",
+        "description": "One donor in the admin's donor list. The phone number is deliberately left out;\nit is only returned by GET /admin/donors/{id}/contact."
+      },
+      "AdminDonorPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminDonorOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "AdminDonorPage"
+      },
+      "AdminDonorSummary": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "available": {
+            "type": "integer",
+            "title": "Available"
+          },
+          "eligible": {
+            "type": "integer",
+            "title": "Eligible"
+          },
+          "by_blood_type": {
+            "items": {
+              "$ref": "#/components/schemas/BloodTypeCount"
+            },
+            "type": "array",
+            "title": "By Blood Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "available",
+          "eligible",
+          "by_blood_type"
+        ],
+        "title": "AdminDonorSummary"
+      },
       "AdminHospitalCreate": {
         "properties": {
           "name": {
@@ -1314,6 +1708,23 @@
           "AB+"
         ],
         "title": "BloodType"
+      },
+      "BloodTypeCount": {
+        "properties": {
+          "blood_type": {
+            "$ref": "#/components/schemas/BloodType"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "blood_type",
+          "count"
+        ],
+        "title": "BloodTypeCount"
       },
       "DonorHistoryItemOut": {
         "properties": {

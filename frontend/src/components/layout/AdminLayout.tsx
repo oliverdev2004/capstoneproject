@@ -2,7 +2,10 @@ import { NavLink, Outlet } from 'react-router-dom'
 
 import { HOME_PATH } from '../../lib/roles'
 
-const TABS = [{ to: HOME_PATH.super_admin, label: 'Hospitals', end: true }]
+const TABS = [
+  { to: HOME_PATH.super_admin, label: 'Hospitals', end: true },
+  { to: `${HOME_PATH.super_admin}/donors`, label: 'Donors', end: false },
+]
 
 // Tabs across the super admin's pages.
 export function AdminLayout() {

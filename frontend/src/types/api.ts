@@ -83,6 +83,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/donors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Donors
+         * @description Every donor, sorted by name, a page at a time. Phone numbers are not included.
+         */
+        get: operations["list_donors_admin_donors_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/donors/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Donor Summary
+         * @description Donor counts for the whole system, in one grouped query.
+         */
+        get: operations["donor_summary_admin_donors_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/donors/{donor_id}/contact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Donor Contact
+         * @description The donor's phone number. Kept apart from the list so contact details are only
+         *     loaded when the admin asks for them.
+         */
+        get: operations["donor_contact_admin_donors__donor_id__contact_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/login": {
         parameters: {
             query?: never;
@@ -366,6 +427,74 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AdminDonorContact */
+        AdminDonorContact: {
+            /** Phone */
+            phone: string;
+        };
+        /**
+         * AdminDonorOut
+         * @description One donor in the admin's donor list. The phone number is deliberately left out;
+         *     it is only returned by GET /admin/donors/{id}/contact.
+         */
+        AdminDonorOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Full Name */
+            full_name: string;
+            blood_type: components["schemas"]["BloodType"];
+            /** Is Available */
+            is_available: boolean;
+            /** Eligible */
+            eligible: boolean;
+            eligibility_status: components["schemas"]["EligibilityStatus"];
+            /** Next Eligible On */
+            next_eligible_on: string | null;
+            /** Last Donated On */
+            last_donated_on: string | null;
+            /** Donation Count */
+            donation_count: number;
+            /** Approx Latitude */
+            approx_latitude: number;
+            /** Approx Longitude */
+            approx_longitude: number;
+            /** Nearest Hospital */
+            nearest_hospital: string | null;
+            /** Nearest Hospital Km */
+            nearest_hospital_km: number | null;
+            /** Account Active */
+            account_active: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** AdminDonorPage */
+        AdminDonorPage: {
+            /** Items */
+            items: components["schemas"]["AdminDonorOut"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+        };
+        /** AdminDonorSummary */
+        AdminDonorSummary: {
+            /** Total */
+            total: number;
+            /** Available */
+            available: number;
+            /** Eligible */
+            eligible: number;
+            /** By Blood Type */
+            by_blood_type: components["schemas"]["BloodTypeCount"][];
+        };
         /**
          * AdminHospitalCreate
          * @description A new hospital and its hospital_staff login, created together.
@@ -443,6 +572,12 @@ export interface components {
          * @enum {string}
          */
         BloodType: "O-" | "O+" | "A-" | "A+" | "B-" | "B+" | "AB-" | "AB+";
+        /** BloodTypeCount */
+        BloodTypeCount: {
+            blood_type: components["schemas"]["BloodType"];
+            /** Count */
+            count: number;
+        };
         /**
          * DonorHistoryItemOut
          * @description One time the donor was suggested for a hospital's request.
@@ -989,6 +1124,94 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminHospitalOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_donors_admin_donors_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+                blood_type?: components["schemas"]["BloodType"] | null;
+                available?: boolean | null;
+                eligible?: boolean | null;
+                /** @description Part of the name, any case */
+                search?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminDonorPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    donor_summary_admin_donors_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminDonorSummary"];
+                };
+            };
+        };
+    };
+    donor_contact_admin_donors__donor_id__contact_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                donor_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminDonorContact"];
                 };
             };
             /** @description Validation Error */

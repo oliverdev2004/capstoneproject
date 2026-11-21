@@ -8,6 +8,7 @@ import { AuthProvider } from './context/AuthContext'
 import { ProtectedRoute } from './context/ProtectedRoute'
 import { useAuth } from './hooks/useAuth'
 import { HOME_PATH } from './lib/roles'
+import { Donors } from './pages/admin/Donors'
 import { Hospitals } from './pages/admin/Hospitals'
 import { DonorAvailability } from './pages/donor/DonorAvailability'
 import { DonorHistory } from './pages/donor/DonorHistory'
@@ -52,6 +53,7 @@ function App() {
             <Route element={<ProtectedRoute roles={['super_admin']} />}>
               <Route path={HOME_PATH.super_admin} element={<AdminLayout />}>
                 <Route index element={<Hospitals />} />
+                <Route path="donors" element={<Donors />} />
               </Route>
             </Route>
           </Route>

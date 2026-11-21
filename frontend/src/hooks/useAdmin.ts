@@ -1,12 +1,22 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query'
 
 import {
   createHospital,
+  getDonorContact,
+  getDonorSummary,
   getHospital,
+  listDonors,
   listHospitals,
   reactivateHospital,
   suspendHospital,
   updateHospital,
+  type DonorListParams,
 } from '../api/admin'
 import type { AdminHospitalOut, AdminHospitalUpdate } from '../types'
 
@@ -15,6 +25,9 @@ import type { AdminHospitalOut, AdminHospitalUpdate } from '../types'
 export const adminKeys = {
   hospitals: ['admin', 'hospitals'] as const,
   hospital: (hospitalId: string) => ['admin', 'hospitals', hospitalId] as const,
+  donors: (params: DonorListParams) => ['admin', 'donors', 'list', params] as const,
+  donorSummary: ['admin', 'donors', 'summary'] as const,
+  donorContact: (donorId: string) => ['admin', 'donors', 'contact', donorId] as const,
 }
 
 export function useAdminHospitals() {
@@ -68,5 +81,28 @@ export function useReactivateHospital() {
     mutationFn: reactivateHospital,
     onSuccess: (hospital) => saved(queryClient, hospital),
     onError: () => queryClient.invalidateQueries({ queryKey: adminKeys.hospitals }),
+  })
+}
+
+// Keeps showing the previous page while the next one loads, so the table does not
+// flash empty when paging or filtering.
+export function useAdminDonors(params: DonorListParams) {
+  return useQuery({
+    queryKey: adminKeys.donors(params),
+    queryFn: () => listDonors(params),
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function useAdminDonorSummary() {
+  return useQuery({ queryKey: adminKeys.donorSummary, queryFn: getDonorSummary })
+}
+
+// Only fetches once `enabled` is true, i.e. after the admin clicks "Show phone".
+export function useAdminDonorContact(donorId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: adminKeys.donorContact(donorId),
+    queryFn: () => getDonorContact(donorId),
+    enabled,
   })
 }

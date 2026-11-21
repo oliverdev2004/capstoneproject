@@ -1,10 +1,13 @@
-"""Request and response models for the super admin's hospital management."""
+"""Request and response models for the super admin's hospital and donor pages."""
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.core.enums import BloodType
+from app.services.eligibility import EligibilityStatus
 
 # Same rules as donor signup and the hospital's own updates.
 PHONE_PATTERN = r"^\d{8}$"
@@ -63,3 +66,58 @@ class AdminHospitalOut(BaseModel):
     created_at: datetime
     patient_count: int
     open_request_count: int
+
+
+# --- donors -----------------------------------------------------------------------
+
+class AdminDonorOut(BaseModel):
+    """One donor in the admin's donor list. The phone number is deliberately left out;
+    it is only returned by GET /admin/donors/{id}/contact."""
+
+    id: uuid.UUID
+    full_name: str
+    blood_type: BloodType
+    is_available: bool
+    # Same rules as the donor's own eligibility page (app.services.eligibility).
+    eligible: bool
+    eligibility_status: EligibilityStatus
+    # The day the 56-day wait after the last donation ends, while it is still running.
+    # Set even when something else (unavailable, age, weight) also blocks the donor.
+    next_eligible_on: date | None
+    last_donated_on: date | None
+    # Donations recorded through the system (matches marked donated). A last donation
+    # date given at signup is not counted.
+    donation_count: int
+    # Location rounded to 0.1 degrees (about 10 km), enough to see the area.
+    approx_latitude: float
+    approx_longitude: float
+    # The closest hospital and how far the donor is from it; null when there are none.
+    nearest_hospital: str | None
+    nearest_hospital_km: float | None
+    account_active: bool
+    created_at: datetime
+
+
+class AdminDonorPage(BaseModel):
+    items: list[AdminDonorOut]
+    # Donors matching the filters, across all pages.
+    total: int
+    page: int
+    page_size: int
+
+
+class BloodTypeCount(BaseModel):
+    blood_type: BloodType
+    count: int
+
+
+class AdminDonorSummary(BaseModel):
+    total: int
+    available: int
+    eligible: int
+    # Every blood type, in the usual O-, O+, A-, ... order, including those with 0.
+    by_blood_type: list[BloodTypeCount]
+
+
+class AdminDonorContact(BaseModel):
+    phone: str
