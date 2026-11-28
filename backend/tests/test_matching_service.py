@@ -1,8 +1,5 @@
 """Tests for the ORM-to-spec conversion layer in app.services.matching_service.
-
-Database tests run inside a transaction that is rolled back afterwards, so nothing
-they insert persists.
-"""
+Uses a rolled-back session, so nothing is written."""
 
 import dataclasses
 import math
@@ -83,10 +80,7 @@ def make_request(
     units: int = 1,
     created_at: datetime = T0,
 ) -> BloodRequest:
-    """Insert (flush, not commit) a request for a new patient at hospital.
-
-    created_at is set explicitly because now() is fixed for the whole transaction.
-    """
+    """Insert (flush, not commit) a request for a new patient at hospital."""
     patient = Patient(hospital=hospital, full_name="Test Patient", blood_type=blood_type)
     request = BloodRequest(
         patient=patient,

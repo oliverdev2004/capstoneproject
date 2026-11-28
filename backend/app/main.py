@@ -6,11 +6,7 @@ from app.config import get_settings
 
 app = FastAPI(title="Blood Donor Management & Matching System")
 
-# Lets the frontend call the API when it is served from another origin (Docker on
-# :8080, Render). In development Vite's /api proxy makes every call same-origin instead.
-#
-# allow_credentials stays False: the access token travels in the Authorization header,
-# not in a cookie, and that header only needs to be listed in allow_headers.
+# Allow the frontend to call the API from another origin (Docker, Render).
 app.add_middleware(
     CORSMiddleware,
     allow_origins=get_settings().cors_origin_list,

@@ -52,10 +52,7 @@ def run_matching_route(
     db: Session = Depends(get_db),
 ) -> MatchingRunOut:
     """Match open requests to donors and replace their previous suggestions.
-
-    Hospital staff are limited to their own hospital; a super admin runs system-wide.
-    Any request id that does not exist, or belongs to another hospital, is a 404.
-    """
+    Staff are limited to their own hospital; a super admin runs system-wide."""
     request_ids = body.request_ids if body is not None else None
     if request_ids:
         if _visible_request_ids(db, request_ids, hospital_id) != set(request_ids):
@@ -84,11 +81,7 @@ def get_suggestions(
     hospital_id: uuid.UUID | None = Depends(get_hospital_scope),
     db: Session = Depends(get_db),
 ) -> RequestSuggestionsOut:
-    """Return the donors recorded for a request, lowest score first.
-
-    Reads existing Match rows; it does not run the matcher. DECLINED matches are left
-    out because those donors have already said no.
-    """
+    """Return the donors recorded for a request, lowest score first, excluding declined."""
     request = db.scalar(
         select(BloodRequest)
         .options(joinedload(BloodRequest.patient))
@@ -100,9 +93,7 @@ def get_suggestions(
     ):
         raise _request_not_found()
 
-    # Donor names and phone numbers are personal data, shown only to the hospital that
-    # owns the request (or a super admin). Logging each view of donor contact data is
-    # a later task.
+    # Donor contact data is shown only to the owning hospital or a super admin.
     rows = db.execute(
         select(Match, Donor, User.phone)
         .join(Donor, Match.donor_id == Donor.id)

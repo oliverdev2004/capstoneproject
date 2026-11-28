@@ -1,8 +1,5 @@
 """HTTP tests for match status changes that depend on the request's status.
-
-get_db is overridden with a session inside a transaction that is rolled back, so the
-routes' commits only release savepoints and nothing persists.
-"""
+Uses a rolled-back session, so nothing is written."""
 
 from collections.abc import Iterator
 

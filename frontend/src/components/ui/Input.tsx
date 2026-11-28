@@ -12,10 +12,7 @@ interface InputProps extends ComponentProps<'input'> {
   containerClassName?: string
 }
 
-// A labelled text input. Spread react-hook-form's register() into it:
-//   <Input label="Full name" required error={errors.full_name?.message} {...register('full_name')} />
-// `required` only adds the * marker and aria-required here; the forms use noValidate,
-// so validation stays in react-hook-form's rules.
+// A labelled text input; spread react-hook-form's register() into it.
 export function Input({
   label,
   error,

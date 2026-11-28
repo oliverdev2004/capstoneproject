@@ -1,9 +1,5 @@
 """Tests for candidate selection in app.services.matching_service.
-
-Database tests run inside a transaction that is rolled back afterwards, so nothing
-they insert persists. They place donors around a point in the South Pacific so seed
-data (which is in Lebanon) cannot fall inside the search radius.
-"""
+Donors are placed in the South Pacific, away from the seed data in Lebanon."""
 
 import math
 import uuid

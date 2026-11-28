@@ -82,11 +82,7 @@ def get_my_history(
     user: User = Depends(require_role(UserRole.DONOR)),
     db: Session = Depends(get_db),
 ):
-    """Every request the donor was suggested for, newest first.
-
-    Only the hospital name is exposed, never the patient, so a donor learns nothing
-    about who the blood is for.
-    """
+    """Every request the donor was suggested for, newest first, without patient details."""
     donor = _my_donor(user, db)
     rows = db.execute(
         select(Match, BloodRequest.urgency, Hospital.name)

@@ -1,19 +1,5 @@
-"""Bridge between the database and the database-free engine in app.matching.
-
-This module may import from app.models and app.matching; nothing in app.matching may
-import from here.
-
-The first stage of the pipeline is candidate selection: one SQL query narrows the
-donor table using every rule the database can check cheaply, then haversine distance
-refines the result in Python.
-
-The engine works on frozen dataclasses and must never receive SQLAlchemy objects.
-to_donor_spec and to_patient_spec are the only place that translation happens; the
-specs they return copy plain values and stay usable after the session is closed.
-
-run_matching ties the stages together: load requests, find candidates, build and
-solve the cost matrix, then replace the previous SUGGESTED matches with the result.
-"""
+"""Connects the database to the matching engine: selects candidate donors, builds
+and solves the cost matrix, and saves the result as SUGGESTED matches."""
 
 import dataclasses
 import math
@@ -73,12 +59,7 @@ COMMITTED_STATUSES = (MatchStatus.CONTACTED, MatchStatus.DONATED)
 
 @dataclass(frozen=True)
 class MatchingRun:
-    """Outcome of one run_matching call.
-
-    unmatched_request_ids holds one entry per unfilled unit, so a request may appear
-    more than once. total_cost includes the unmatched penalties. candidate_count and
-    patient_unit_count are the real-donor column and row counts of the cost matrix.
-    """
+    """Outcome of one run_matching call (unmatched_request_ids has one entry per unfilled unit)."""
 
     matches: list[Match]
     unmatched_request_ids: tuple[UUID, ...]
@@ -98,13 +79,7 @@ def required_donor_types(patients: Iterable[PatientSpec]) -> set[BloodType]:
 def bounding_box(
     center_lat: float, center_lon: float, radius_km: float
 ) -> tuple[float, float, float, float]:
-    """Return (min_lat, max_lat, min_lon, max_lon) of a box containing the circle.
-
-    The box is padded by BOX_SAFETY_MARGIN so it is always a superset of the circle of
-    radius_km around the centre. If the circle reaches a pole, or the box would cross
-    the ±180° meridian, the longitude range falls back to [-180, 180]: clamping a
-    wrapped range instead would exclude donors on the other side of the meridian.
-    """
+    """Return (min_lat, max_lat, min_lon, max_lon) of a box that contains the circle."""
     padded_km = radius_km * (1 + BOX_SAFETY_MARGIN)
     d_lat = padded_km / KM_PER_DEGREE_LAT
     min_lat = max(center_lat - d_lat, -90.0)
@@ -126,11 +101,7 @@ def bounding_box(
 
 
 def _latest_birth_date_for_age(today: date, years: int) -> date:
-    """Latest date of birth at which someone is at least `years` old on today.
-
-    Matches app.services.eligibility.age_on, including a 29 February today mapping to
-    28 February in a non-leap birth year.
-    """
+    """Latest date of birth at which someone is at least `years` old on today."""
     try:
         return today.replace(year=today.year - years)
     except ValueError:
@@ -146,19 +117,13 @@ def find_candidate_donors(
     radius_km: float,
     today: date | None = None,
 ) -> list[Donor]:
-    """Return eligible, available donors of blood_types within radius_km of the centre.
-
-    today defaults to date.today().
-    """
+    """Return eligible, available donors of blood_types within radius_km of the centre."""
     if not blood_types:
         return []
     if today is None:
         today = date.today()
 
-    # Without PostGIS the database cannot compute great-circle distance, so a lat/lon
-    # box narrows the table to something small enough for Python to refine exactly.
-    # The resulting candidate count sets the size of the cost matrix, and with it the
-    # cubic cost of the Hungarian solver.
+    # A lat/lon box narrows the query; exact distance is checked in Python.
     min_lat, max_lat, min_lon, max_lon = bounding_box(center_lat, center_lon, radius_km)
 
     # Age between MIN and MAX inclusive: at least MIN_AGE_YEARS old, and not yet
@@ -197,19 +162,8 @@ def load_open_requests(
     hospital_id: UUID | None = None,
     request_ids: Collection[UUID] | None = None,
 ) -> list[BloodRequest]:
-    """Return open requests, most urgent first and oldest first within an urgency.
-
-    hospital_id restricts to requests for that hospital's patients; request_ids
-    restricts to those requests. Both may be combined; with neither, every open
-    request across all hospitals is returned.
-
-    Requests of a suspended hospital (its staff account is inactive) are left out:
-    they stay open and keep their matches, and are matched again once the hospital is
-    reactivated.
-
-    Each request's patient and the patient's hospital are loaded in the same query,
-    so converting the result with to_patient_spec issues no further queries.
-    """
+    """Return open requests, most urgent first, skipping suspended hospitals.
+    Optionally limited to one hospital and/or specific request ids."""
     active_hospital_ids = (
         select(Hospital.id).join(User, Hospital.user_id == User.id).where(User.is_active.is_(True))
     )
@@ -250,11 +204,7 @@ def to_donor_spec(donor: Donor) -> DonorSpec:
 
 
 def to_patient_spec(request: BloodRequest) -> PatientSpec:
-    """Copy a BloodRequest, its patient's blood type and hospital location into a spec.
-
-    Raises ValueError naming the request if the patient or hospital is missing or the
-    hospital has no coordinates, so a None never reaches the engine.
-    """
+    """Copy a BloodRequest and its patient/hospital details into a spec; raises ValueError if any are missing."""
     patient = request.patient
     if patient is None:
         raise ValueError(f"Blood request {request.id} has no patient")
@@ -282,11 +232,7 @@ def _find_candidates_near_hospitals(
     radius_km: float,
     today: date,
 ) -> list[Donor]:
-    """Run one candidate query per distinct hospital location and merge the results.
-
-    Donors are deduplicated by id, keeping first-seen order. A donor near one hospital
-    but not another is still included; the cost matrix prices the far pairs as inf.
-    """
+    """Run one candidate query per distinct hospital location and merge the results."""
     blood_types = required_donor_types(patients)
     locations = dict.fromkeys((p.hospital_lat, p.hospital_lon) for p in patients)
     merged: dict[UUID, Donor] = {}
@@ -334,10 +280,7 @@ def _committed_units(db: Session, request_ids: Collection[UUID]) -> dict[UUID, i
 
 
 def _remaining_patient_specs(db: Session, requests: list[BloodRequest]) -> list[PatientSpec]:
-    """PatientSpecs asking only for the units no donor is committed to yet.
-
-    A request whose units are all covered by CONTACTED or DONATED donors is left out.
-    """
+    """PatientSpecs asking only for the units no donor is committed to yet."""
     committed = _committed_units(db, [r.id for r in requests])
     specs = []
     for request in requests:
@@ -359,11 +302,7 @@ def _delete_suggestions(db: Session, request_ids: Collection[UUID]) -> None:
 
 
 def _forbid_declined_pairs(db: Session, cost: CostMatrix) -> CostMatrix:
-    """Return a copy of cost with inf wherever the donor has declined that request.
-
-    The engine has no notion of match history, so this is applied here rather than in
-    build_cost_matrix.
-    """
+    """Return a copy of cost with inf wherever the donor has declined that request."""
     donor_columns = {d.donor_id: j for j, d in enumerate(cost.donors)}
     if not donor_columns:
         return cost
@@ -397,17 +336,7 @@ def run_matching(
     today: date | None = None,
 ) -> MatchingRun:
     """Match open requests to donors, replacing their SUGGESTED matches with the result.
-
-    hospital_id and request_ids are passed to load_open_requests; with neither, every
-    open request is matched in one system-wide run. weights defaults to
-    DEFAULT_WEIGHTS and today to date.today().
-
-    Each request only asks for the units that no CONTACTED or DONATED donor covers yet,
-    and fully covered requests are skipped.
-
-    New Match rows are added and flushed but not committed: the caller owns the
-    transaction. CONTACTED, DONATED and DECLINED matches are never deleted.
-    """
+    Adds and flushes new matches; the caller commits."""
     weights = DEFAULT_WEIGHTS if weights is None else weights
     today = date.today() if today is None else today
 

@@ -1,7 +1,4 @@
-// The matcher's score is a cost between 0 and 1 where LOWER is better:
-//   0.5 × distance (as a share of 50 km) + 0.4 × blood-type penalty + 0.1 × recency penalty
-// (backend/app/matching/cost.py). Shown the other way round, as a quality where higher is
-// better, so it reads the same way as the rank. The raw score stays in the tooltip.
+// Turns the matcher's cost (0-1, lower is better) into a quality where higher is better.
 function matchQuality(score: number): number {
   return Math.round(Math.min(1, Math.max(0, 1 - score)) * 100)
 }

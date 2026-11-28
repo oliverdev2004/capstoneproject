@@ -1,9 +1,5 @@
 """Permission tests: hospitals only see their own data, roles only reach their routes.
-
-get_db is overridden with a session inside a transaction that is rolled back, so the
-routes' commits only release savepoints and nothing is ever written to the database.
-Accounts are real rows and log in through /auth/login, so authentication is real too.
-"""
+Uses a rolled-back session, so nothing is written."""
 
 from collections.abc import Iterator
 

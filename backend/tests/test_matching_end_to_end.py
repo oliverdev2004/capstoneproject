@@ -1,14 +1,5 @@
-"""End-to-end tests: realistic database rows, the real matching pipeline, real HTTP.
-
-Each scenario asserts an outcome that a naive approach would get wrong. Everything
-runs inside a transaction that is rolled back, so nothing persists.
-
-Seed donors already live in Beirut, so every test first marks the pre-existing donors
-unavailable inside its own transaction (undone by the rollback). The only eligible
-donors are then the ones the test creates.
-
-Run with -s to see the timing printed by the performance scenario.
-"""
+"""End-to-end tests: real database rows, the real matching pipeline, real HTTP.
+Uses a rolled-back session, so nothing is written. Run with -s to see the timing."""
 
 import random
 import time
@@ -192,9 +183,7 @@ def test_scarce_universal_donor_is_saved_for_the_patient_who_needs_it(db: Sessio
     )
     db.flush()
 
-    # The greedy baseline really does fail here: the A-positive patient is first in
-    # the queue, takes the nearest compatible donor (O-negative), and the O-negative
-    # patient, who can only receive O-negative, is left with nobody.
+    # Greedy fails: the A+ patient takes the only O- donor, leaving the O- patient with none.
     requests = load_open_requests(db, hospital_id=hospital.id)
     naive = naive_nearest_donor(requests, [o_neg_donor, a_pos_donor, b_pos_donor])
     assert naive[a_pos_request.id] is o_neg_donor
@@ -202,9 +191,7 @@ def test_scarce_universal_donor_is_saved_for_the_patient_who_needs_it(db: Sessio
 
     run = run_matching(db, hospital_id=hospital.id, today=TODAY)
 
-    # The Hungarian algorithm minimises total cost over all assignments at once, so it
-    # sees that spending the O-negative donor on the A-positive patient would leave
-    # the O-negative patient unserved. A greedy, one-request-at-a-time approach cannot.
+    # The Hungarian algorithm optimises all assignments at once, so both are served.
     assert {(m.request_id, m.donor_id) for m in run.matches} == {
         (a_pos_request.id, a_pos_donor.id),
         (o_neg_request.id, o_neg_donor.id),
@@ -255,10 +242,7 @@ class Pool:
 
 @pytest.fixture
 def pool(db: Session) -> Pool:
-    """A hospital at AUB, 200 donors across Lebanon and six open requests.
-
-    Seeded RNG and Faker make the pool identical on every run.
-    """
+    """A hospital at AUB, 200 donors across Lebanon and six open requests (seeded, so repeatable)."""
     rng = random.Random(RANDOM_SEED)
     fake = Faker()
     fake.seed_instance(RANDOM_SEED)
@@ -399,7 +383,5 @@ def test_http_run_is_fast_enough_for_a_web_request(
         f"{body['patient_unit_count']} x {body['candidate_count']} matrix "
         f"(pool of {POOL_SIZE} donors)"
     )
-    # The Hungarian solver is cubic in the larger matrix dimension, which is the
-    # candidate count here. That is why the database filter matters: halving the
-    # candidates cuts the solver's work roughly eightfold.
+    # The solver is cubic in the candidate count, so the database filter matters.
     assert elapsed < 2.0

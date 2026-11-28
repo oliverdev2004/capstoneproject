@@ -21,11 +21,7 @@ class AccountSuspended(Exception):
 
 def authenticate_user(db: Session, phone: str, password: str) -> User | None:
     """The user for valid credentials, or None.
-
-    Raises AccountSuspended when the password is right but the account is suspended.
-    The password is checked first, so only someone who knows it learns the account is
-    suspended.
-    """
+    Raises AccountSuspended when the password is right but the account is suspended."""
     user = db.scalar(select(User).where(User.phone == phone))
     if user is None or not verify_password(password, user.password_hash):
         return None
@@ -55,11 +51,7 @@ def issue_tokens(user: User) -> tuple[str, str]:
 
 def refresh(db: Session, refresh_token: str) -> tuple[str, str] | None:
     """Exchange a valid refresh token for a new pair, or None.
-
-    The user is reloaded, so a suspended account or a changed role takes effect at the
-    next refresh rather than lasting until the refresh token expires. Raises
-    AccountSuspended for a valid token of a suspended account.
-    """
+    The user is reloaded, so suspension or role changes apply at the next refresh."""
     try:
         payload = decode_refresh_token(refresh_token)
         user_id = uuid.UUID(payload["sub"])

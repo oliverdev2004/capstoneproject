@@ -51,10 +51,7 @@ export interface paths {
         put?: never;
         /**
          * Suspend Hospital
-         * @description Block the hospital's staff from logging in and end their current sessions.
-         *
-         *     Patients, requests and matches are kept; matching skips the hospital's open
-         *     requests until it is reactivated.
+         * @description Block the hospital's staff from logging in; its patients and requests are kept.
          */
         post: operations["suspend_hospital_admin_hospitals__hospital_id__suspend_post"];
         delete?: never;
@@ -239,10 +236,7 @@ export interface paths {
         };
         /**
          * Get My History
-         * @description Every request the donor was suggested for, newest first.
-         *
-         *     Only the hospital name is exposed, never the patient, so a donor learns nothing
-         *     about who the blood is for.
+         * @description Every request the donor was suggested for, newest first, without patient details.
          */
         get: operations["get_my_history_donors_me_history_get"];
         put?: never;
@@ -372,9 +366,7 @@ export interface paths {
         /**
          * Run Matching Route
          * @description Match open requests to donors and replace their previous suggestions.
-         *
-         *     Hospital staff are limited to their own hospital; a super admin runs system-wide.
-         *     Any request id that does not exist, or belongs to another hospital, is a 404.
+         *     Staff are limited to their own hospital; a super admin runs system-wide.
          */
         post: operations["run_matching_route_matching_run_post"];
         delete?: never;
@@ -392,10 +384,7 @@ export interface paths {
         };
         /**
          * Get Suggestions
-         * @description Return the donors recorded for a request, lowest score first.
-         *
-         *     Reads existing Match rows; it does not run the matcher. DECLINED matches are left
-         *     out because those donors have already said no.
+         * @description Return the donors recorded for a request, lowest score first, excluding declined.
          */
         get: operations["get_suggestions_requests__request_id__suggestions_get"];
         put?: never;
@@ -497,10 +486,7 @@ export interface components {
         };
         /**
          * AdminHospitalCreate
-         * @description A new hospital and its hospital_staff login, created together.
-         *
-         *     The staff phone is both the login and the hospital's contact number, as in the seed
-         *     data; the hospital can change its contact number later from its own profile.
+         * @description A new hospital and its hospital_staff login; the staff phone is also its contact number.
          */
         AdminHospitalCreate: {
             /** Name */
@@ -652,9 +638,6 @@ export interface components {
         /**
          * DonorSuggestionOut
          * @description One donor recorded against a request, with the details needed to call them.
-         *
-         *     Built from a Match row joined with its Donor and the donor's User (for phone), so
-         *     it is constructed field by field rather than from a single ORM object.
          */
         DonorSuggestionOut: {
             /**

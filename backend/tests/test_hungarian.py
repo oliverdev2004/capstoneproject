@@ -33,10 +33,7 @@ def test_hand_worked_three_by_three():
         [2, 0, 5],
         [3, 2, 2],
     ]
-    # All 3! = 6 assignments (column chosen for rows 0, 1, 2):
-    #   (0,1,2): 4+0+2 = 6     (1,0,2): 1+2+2 = 5  <- unique optimum
-    #   (0,2,1): 4+5+2 = 11    (1,2,0): 1+5+3 = 9
-    #   (2,0,1): 3+2+2 = 7     (2,1,0): 3+0+3 = 6
+    # Of the 6 possible assignments, (1, 0, 2) is the unique optimum with cost 5.
     result = solve_assignment(cost)
     assert result == [(0, 1), (1, 0), (2, 2)]
     assert assignment_cost(cost, result) == 5
@@ -194,9 +191,7 @@ def test_wide_matrix_assigns_every_row():
     assert_valid_rect_matching(cost, result)
     assert [r for r, _ in result] == [0, 1, 2]
     assert len({c for _, c in result}) == 3
-    # Column 2 is cheapest for both rows 1 and 2. Giving it to row 1 (3) leaves row 2
-    # column 4 (4): 2 + 3 + 4 = 9. Giving it to row 2 (1) leaves row 1 column 4 (5):
-    # 2 + 5 + 1 = 8, which is optimal.
+    # Giving column 2 to row 2 instead of row 1 gives the optimal total of 8.
     assert result == [(0, 1), (1, 4), (2, 2)]
     assert assignment_cost(cost, result) == 8 == brute_force_rect_cost(cost)
 

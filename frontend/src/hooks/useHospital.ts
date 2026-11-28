@@ -17,10 +17,7 @@ import {
 } from '../api/hospital'
 import type { MatchStatus, PatientUpdate, RequestOut } from '../types'
 
-// Cache keys for the hospital's data. Keys that share a prefix can be invalidated
-// together: hospitalKeys.allSuggestions covers every request's suggestions.
-// AuthProvider clears the whole cache on login and logout, so one hospital never sees
-// another's cached data.
+// Cache keys for the hospital's data; keys sharing a prefix are invalidated together.
 export const hospitalKeys = {
   me: ['hospital', 'me'] as const,
   patients: ['hospital', 'patients'] as const,
@@ -105,9 +102,7 @@ export function useRequests() {
   return useQuery({ queryKey: hospitalKeys.requests, queryFn: listRequests })
 }
 
-// One request, found in the list: the API has no GET /requests/{id}. Shares the list's
-// cache, so it costs no extra call. `data` is undefined while loading and null when the
-// hospital has no request with this id.
+// One request, taken from the cached list (undefined while loading, null if not found).
 export function useRequest(requestId: string) {
   return useQuery({
     queryKey: hospitalKeys.requests,
@@ -145,9 +140,7 @@ export function useSuggestions(requestId: string) {
   })
 }
 
-// The donors of several requests at once: one call per request, run in parallel. Uses
-// the same cache entries as useSuggestions, so a request page opened afterwards shows
-// its donors at once, and the mutations' invalidation refreshes these too.
+// The suggested donors of several requests, fetched in parallel.
 export function useSuggestionsFor(requestIds: string[]) {
   return useQueries({
     queries: requestIds.map((requestId) => ({
@@ -170,10 +163,7 @@ export function useRunMatching() {
   })
 }
 
-// Marking a donation can fulfil the request, and it removes that donor's suggestions on
-// every other request, so all requests' suggestions are refreshed, not only this one's.
-// Refreshed after a failure too: a 409 usually means someone else changed the request
-// or donor meanwhile, so the page is out of date.
+// Changes a match's status, then refreshes all requests and suggestions.
 export function useUpdateMatchStatus() {
   const queryClient = useQueryClient()
   return useMutation({

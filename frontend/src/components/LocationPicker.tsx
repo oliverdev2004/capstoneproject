@@ -17,11 +17,7 @@ const DEFAULT_CENTER: [number, number] = [33.8938, 35.5018]
 const DEFAULT_ZOOM = 11
 const PICKED_ZOOM = 14
 
-// A map the user clicks to choose a point. Reports latitude and longitude, rounded to
-// 5 decimal places (about 1 m), which is far finer than matching needs.
-//
-// The marker is a CircleMarker drawn by Leaflet itself, so no marker image files are
-// needed (Leaflet's default pin images do not load correctly through Vite).
+// A clickable map that reports the chosen latitude and longitude (5 decimals).
 export function LocationPicker({ value, onChange, invalid = false }: LocationPickerProps) {
   const [locating, setLocating] = useState(false)
   const [locateError, setLocateError] = useState<string | null>(null)

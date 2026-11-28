@@ -1,10 +1,5 @@
 """Super admin donor list, summary and contact endpoints.
-
-Reuses the rolled-back session and helpers from test_permissions and test_admin, so
-nothing is written. The database may already hold seed donors, so the list tests
-search for a name prefix only the donors made here use, and the summary tests compare
-against counts taken from the same database.
-"""
+Uses a rolled-back session, so nothing is written."""
 
 import uuid
 from datetime import date, timedelta

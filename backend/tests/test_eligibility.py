@@ -1,8 +1,4 @@
-"""Tests for app.services.eligibility.
-
-Donors are constructed in memory and never added to a session, so these tests do not
-need a database connection.
-"""
+"""Tests for app.services.eligibility (in memory, no database needed)."""
 
 import uuid
 from datetime import date, timedelta

@@ -114,11 +114,7 @@ def get_request_for_hospital(db: Session, request_id: uuid.UUID, hospital_id: uu
 
 
 def _lock_request(db: Session, request_id: uuid.UUID) -> BloodRequest | None:
-    """Lock the request row until commit, so updates to it run one at a time.
-
-    populate_existing refreshes the copy already loaded in this session, so the status
-    read after locking is the latest committed one.
-    """
+    """Lock the request row until commit, so updates to it run one at a time."""
     return db.scalar(
         select(BloodRequest)
         .where(BloodRequest.id == request_id)

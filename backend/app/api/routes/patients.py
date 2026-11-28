@@ -119,9 +119,7 @@ def delete_patient(
     db: Session = Depends(get_db),
 ):
     patient = _get_patient_for_hospital(db, patient_id, hospital_id)
-    # A donation always blocks the delete, since deleting would erase that history.
-    # A contacted donor only blocks it while the request is open: once the request is
-    # fulfilled or cancelled, a leftover contacted match is no longer in progress.
+    # Block the delete if a donor donated, or was contacted for a still-open request.
     blocking = db.scalar(
         select(func.count())
         .select_from(Match)

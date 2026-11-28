@@ -1,6 +1,4 @@
-// Why matching can leave units without a donor, in plain words. The rules come from
-// the backend's candidate search and cost function (app/services/matching_service.py,
-// app/matching/cost.py).
+// Explains in plain words why matching can leave units without a donor.
 export function UnfilledReasons({ units }: { units: number }) {
   return (
     <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">

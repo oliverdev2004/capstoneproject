@@ -1,8 +1,4 @@
-// Where the access and refresh tokens live between page loads.
-//
-// localStorage keeps the user signed in across tabs and reloads. The trade-off is that
-// any script running on the page can read it, which is acceptable for this project but
-// would call for httpOnly cookies in a production system.
+// Stores the access and refresh tokens in localStorage.
 import type { UserRole } from '../types'
 
 const ACCESS_KEY = 'bds.access_token'
@@ -37,9 +33,7 @@ export interface TokenClaims {
   exp: number
 }
 
-// Reads the claims of an access token without verifying it. Only the server can
-// verify a token; the browser uses the role to pick which pages to show, and the
-// server still checks the role on every request.
+// Reads an access token's claims without verifying it (only the server can verify).
 export function readClaims(token: string): TokenClaims | null {
   try {
     const payload = token.split('.')[1]

@@ -14,11 +14,7 @@ PHONE_PATTERN = r"^\d{8}$"
 
 
 class AdminHospitalCreate(BaseModel):
-    """A new hospital and its hospital_staff login, created together.
-
-    The staff phone is both the login and the hospital's contact number, as in the seed
-    data; the hospital can change its contact number later from its own profile.
-    """
+    """A new hospital and its hospital_staff login; the staff phone is also its contact number."""
 
     model_config = ConfigDict(extra="forbid")
 
