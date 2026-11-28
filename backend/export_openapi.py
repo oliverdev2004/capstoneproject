@@ -1,11 +1,4 @@
-"""Write the API's OpenAPI schema to frontend/openapi.json.
-
-The frontend generates its TypeScript types from that file (npm run gen:types), so
-run this whenever a route or schema changes. No database connection is needed.
-
-Usage, from backend/ with the venv active:
-    python export_openapi.py
-"""
+"""Write the OpenAPI schema to frontend/openapi.json. Run: python export_openapi.py"""
 
 import json
 from pathlib import Path

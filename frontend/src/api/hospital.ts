@@ -1,6 +1,4 @@
-// Calls for the signed-in hospital: its profile, patients, blood requests, matching
-// and the donors suggested for each request. The API limits every call to the caller's
-// own hospital.
+// API calls for the signed-in hospital: profile, patients, requests, matching and donors.
 import type {
   HospitalOut,
   HospitalUpdate,
@@ -88,9 +86,7 @@ export async function getSuggestions(requestId: string): Promise<RequestSuggesti
   return data
 }
 
-// Allowed changes: suggested -> contacted, then contacted -> donated or declined.
-// Anything else is a 409, as is contacting or donating on a closed request or for a
-// donor who is no longer eligible.
+// suggested -> contacted, then contacted -> donated or declined; anything else is a 409.
 export async function updateMatchStatus(matchId: string, status: MatchStatus): Promise<MatchOut> {
   const { data } = await api.patch<MatchOut>(`/matches/${matchId}`, { status })
   return data

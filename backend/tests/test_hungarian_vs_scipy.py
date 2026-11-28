@@ -1,11 +1,5 @@
 """Cross-check app.matching.hungarian against SciPy's linear_sum_assignment.
-
-SciPy is a test-only dependency used as a known-correct oracle. Only total costs are
-compared, because ties allow several different assignments to be equally optimal.
-
-Every case is built from its own seeded Random, so a failure can be reproduced from
-the test id alone, and the failure message prints the offending matrix.
-"""
+Only total costs are compared, since ties allow different optimal assignments."""
 
 import math
 import random
@@ -38,10 +32,7 @@ def make_matrix(rng: random.Random, n: int, kind: str, cols: int | None = None) 
 def with_scattered_inf(
     rng: random.Random, matrix: list[list[float]], density: float
 ) -> list[list[float]]:
-    """Copy of matrix with inf scattered off a random permutation kept finite.
-
-    Keeping one random permutation finite guarantees a perfect matching still exists.
-    """
+    """Copy of matrix with random inf entries, keeping one permutation finite."""
     n = len(matrix)
     keep = rng.sample(range(n), n)
     return [

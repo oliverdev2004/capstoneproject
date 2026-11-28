@@ -189,7 +189,7 @@
           "admin"
         ],
         "summary": "Suspend Hospital",
-        "description": "Block the hospital's staff from logging in and end their current sessions.\n\nPatients, requests and matches are kept; matching skips the hospital's open\nrequests until it is reactivated.",
+        "description": "Block the hospital's staff from logging in; its patients and requests are kept.",
         "operationId": "suspend_hospital_admin_hospitals__hospital_id__suspend_post",
         "security": [
           {
@@ -711,7 +711,7 @@
           "donors"
         ],
         "summary": "Get My History",
-        "description": "Every request the donor was suggested for, newest first.\n\nOnly the hospital name is exposed, never the patient, so a donor learns nothing\nabout who the blood is for.",
+        "description": "Every request the donor was suggested for, newest first, without patient details.",
         "operationId": "get_my_history_donors_me_history_get",
         "responses": {
           "200": {
@@ -1209,7 +1209,7 @@
           "matching"
         ],
         "summary": "Run Matching Route",
-        "description": "Match open requests to donors and replace their previous suggestions.\n\nHospital staff are limited to their own hospital; a super admin runs system-wide.\nAny request id that does not exist, or belongs to another hospital, is a 404.",
+        "description": "Match open requests to donors and replace their previous suggestions.\nStaff are limited to their own hospital; a super admin runs system-wide.",
         "operationId": "run_matching_route_matching_run_post",
         "requestBody": {
           "content": {
@@ -1263,7 +1263,7 @@
           "matching"
         ],
         "summary": "Get Suggestions",
-        "description": "Return the donors recorded for a request, lowest score first.\n\nReads existing Match rows; it does not run the matcher. DECLINED matches are left\nout because those donors have already said no.",
+        "description": "Return the donors recorded for a request, lowest score first, excluding declined.",
         "operationId": "get_suggestions_requests__request_id__suggestions_get",
         "security": [
           {
@@ -1563,7 +1563,7 @@
           "password"
         ],
         "title": "AdminHospitalCreate",
-        "description": "A new hospital and its hospital_staff login, created together.\n\nThe staff phone is both the login and the hospital's contact number, as in the seed\ndata; the hospital can change its contact number later from its own profile."
+        "description": "A new hospital and its hospital_staff login; the staff phone is also its contact number."
       },
       "AdminHospitalOut": {
         "properties": {
@@ -1958,7 +1958,7 @@
           "last_donated_on"
         ],
         "title": "DonorSuggestionOut",
-        "description": "One donor recorded against a request, with the details needed to call them.\n\nBuilt from a Match row joined with its Donor and the donor's User (for phone), so\nit is constructed field by field rather than from a single ORM object."
+        "description": "One donor recorded against a request, with the details needed to call them."
       },
       "DonorUpdate": {
         "properties": {

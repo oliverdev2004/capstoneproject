@@ -220,9 +220,7 @@ export function HospitalForm({ hospital, onDone, onCreated }: HospitalFormProps)
   )
 }
 
-// Leaflet measures its container once, when the map is created. The modal's content is
-// rendered just before the dialog opens, when the container still has no size, which
-// leaves the map grey; so the map is created one frame later, once the dialog is open.
+// True one frame after mount, so the map is created once the dialog has a size.
 function useMountedAfterFrame(): boolean {
   const [ready, setReady] = useState(false)
   useEffect(() => {
@@ -232,9 +230,7 @@ function useMountedAfterFrame(): boolean {
   return ready
 }
 
-// Puts the API's error next to the field it is about: a taken phone (409), or 422
-// validation messages for known fields. Returns false unless every message was placed,
-// so the caller also shows the full message above the form.
+// Shows API errors next to their fields; returns false unless every message was placed.
 function showOnFields(error: unknown, setError: UseFormSetError<HospitalFormValues>): boolean {
   if (!isAxiosError(error)) return false
   const status = error.response?.status

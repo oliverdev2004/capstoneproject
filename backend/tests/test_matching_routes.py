@@ -1,9 +1,5 @@
 """HTTP tests for POST /matching/run and GET /requests/{id}/suggestions.
-
-get_db is overridden with a session inside a transaction that is rolled back, so the
-route's commit only releases a savepoint and nothing persists. Users are real rows
-with real tokens from app.core.security, so the permission checks run for real.
-"""
+Uses a rolled-back session, so nothing is written."""
 
 import uuid
 from collections.abc import Iterator

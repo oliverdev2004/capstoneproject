@@ -9,10 +9,7 @@ interface ModalProps {
   children: ReactNode
 }
 
-// A dialog over the page, built on the native <dialog> element, which traps focus,
-// closes on Escape and returns focus to where it was when it closes.
-//
-// The content is only rendered while open, so a form inside starts fresh every time.
+// A dialog built on the native <dialog> element; its content renders only while open.
 export function Modal({ open, onClose, title, children }: ModalProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()

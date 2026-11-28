@@ -1,17 +1,5 @@
-"""Decide whether a donor is currently allowed to donate and, if not, why.
-
-Eligibility is derived from the donor's stored attributes on every call and is never
-persisted, so a donor whose cooldown has expired becomes eligible again without any
-column having to be updated.
-
-Rules fall into two categories:
-
-- NOT_ELIGIBLE: age outside [MIN_AGE_YEARS, MAX_AGE_YEARS] or weight below
-  MIN_WEIGHT_KG. These are not resolved by waiting.
-- TEMPORARILY_DEFERRED: inside the post-donation cooldown, or marked unavailable.
-
-Every failing rule contributes a reason. When both categories fail, NOT_ELIGIBLE wins.
-"""
+"""Decide whether a donor can donate now and, if not, why.
+Computed on every call, never stored."""
 
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -35,11 +23,7 @@ class EligibilityStatus(str, Enum):
 
 @dataclass(frozen=True)
 class EligibilityResult:
-    """Outcome of an eligibility check.
-
-    reasons is empty when status is ELIGIBLE. next_eligible_on is set only when the
-    donation cooldown is the sole thing blocking the donor.
-    """
+    """Outcome of an eligibility check; next_eligible_on is set only for the donation cooldown."""
 
     status: EligibilityStatus
     reasons: tuple[str, ...]

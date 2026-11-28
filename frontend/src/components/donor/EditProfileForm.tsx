@@ -12,9 +12,7 @@ interface EditForm {
   location: LatLng
 }
 
-// Edits the fields a donor may change themselves: weight and location. Name, date of
-// birth and blood type are fixed after signup, and the last donation date is recorded
-// by the hospital.
+// Edits the fields a donor may change: weight and location.
 export function EditProfileForm({ donor, onDone }: { donor: DonorOut; onDone: () => void }) {
   const update = useUpdateMyDonor()
   const {

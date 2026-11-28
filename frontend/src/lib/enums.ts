@@ -1,9 +1,4 @@
-// Option lists and labels for the API's enum values.
-//
-// TypeScript types do not exist at runtime, so a list of values has to be written out.
-// Each list is built from a Record keyed by the generated union type: if the backend
-// adds, removes or renames a value and the types are regenerated, TypeScript reports
-// an error here until the list matches.
+// Option lists and labels for the API's enum values, typed so they stay in sync with the backend.
 import type { BloodType, RequestStatus, Urgency } from '../types'
 
 const BLOOD_TYPE_KEYS: Record<BloodType, true> = {

@@ -15,11 +15,7 @@ class MatchingRunIn(BaseModel):
 
 
 class DonorSuggestionOut(BaseModel):
-    """One donor recorded against a request, with the details needed to call them.
-
-    Built from a Match row joined with its Donor and the donor's User (for phone), so
-    it is constructed field by field rather than from a single ORM object.
-    """
+    """One donor recorded against a request, with the details needed to call them."""
 
     match_id: UUID
     donor_id: UUID

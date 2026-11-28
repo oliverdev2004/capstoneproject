@@ -1,10 +1,5 @@
-// The one axios instance every API call goes through.
-//
-// - Adds the access token to each request.
-// - On a 401, swaps the refresh token for a new pair at /auth/refresh and retries the
-//   request once. Calls that fail together share a single refresh, and a call that
-//   fails after a refresh already happened just retries with the new token.
-// - If the refresh fails too, clears the tokens and tells the app the session ended.
+// The axios instance every API call uses: adds the access token, and on a 401
+// refreshes the tokens once and retries, or ends the session if that fails.
 import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios'
 
 import type { TokenResponse } from '../types'

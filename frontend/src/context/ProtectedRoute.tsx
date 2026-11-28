@@ -4,12 +4,8 @@ import { useAuth } from '../hooks/useAuth'
 import { HOME_PATH } from '../lib/roles'
 import type { UserRole } from '../types'
 
-// Renders the nested routes only for a signed-in user with one of the allowed roles.
-// A signed-out visitor goes to /login and comes back here afterwards; a signed-in user
-// with another role goes to their own home page.
-//
-// This only decides which pages to show. The API checks the role on every request,
-// so hiding a page is not what keeps the data safe.
+// Shows the nested routes only to signed-in users with an allowed role; others go to
+// /login or their own home page.
 export function ProtectedRoute({ roles }: { roles: UserRole[] }) {
   const { user } = useAuth()
   const location = useLocation()

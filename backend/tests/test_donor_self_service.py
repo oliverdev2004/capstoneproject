@@ -1,7 +1,5 @@
 """Refresh tokens and the donor's own eligibility and history endpoints.
-
-Reuses the rolled-back session and helpers from test_permissions, so nothing is written.
-"""
+Uses a rolled-back session, so nothing is written."""
 
 from datetime import date, datetime, timedelta, timezone
 

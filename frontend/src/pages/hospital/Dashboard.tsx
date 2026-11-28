@@ -27,11 +27,7 @@ function compareOpenRequests(a: RequestOut, b: RequestOut): number {
   )
 }
 
-// The hospital's overview: counts at the top, then every open request with how many of
-// its units already have a donor who was contacted or has donated.
-//
-// There is no summary endpoint, so the counts come from GET /requests and GET /patients,
-// and each open request's progress from its own GET /requests/{id}/suggestions.
+// The hospital's overview: counts, then every open request with its donor progress.
 export function Dashboard() {
   const navigate = useNavigate()
   const hospital = useMyHospital()

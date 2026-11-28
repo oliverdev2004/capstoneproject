@@ -1,6 +1,4 @@
-// Donor rules the signup form checks before sending. The API checks them again; these
-// only give the user an answer before they submit. Keep in sync with
-// backend/app/services/eligibility.py.
+// Donor rules checked by the signup form; keep in sync with backend/app/services/eligibility.py.
 export const MIN_AGE_YEARS = 18
 export const MAX_AGE_YEARS = 65
 export const MIN_WEIGHT_KG = 50

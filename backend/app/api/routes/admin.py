@@ -1,11 +1,5 @@
-"""Super admin: manage hospitals and look through the donors.
-
-Hospitals are created with their staff login, edited, suspended and reactivated.
-
-A hospital is suspended by deactivating its staff user (users.is_active). That one flag
-already blocks login, refresh and every request made with an existing access token,
-and matching skips the open requests of a suspended hospital. Nothing is deleted.
-"""
+"""Super admin routes: manage hospitals (suspending one deactivates its staff
+login) and browse donors."""
 
 import uuid
 from datetime import date, timedelta
@@ -160,11 +154,7 @@ def update_hospital(
 
 @router.post("/hospitals/{hospital_id}/suspend", response_model=AdminHospitalOut)
 def suspend_hospital(hospital_id: uuid.UUID, db: Session = Depends(get_db)):
-    """Block the hospital's staff from logging in and end their current sessions.
-
-    Patients, requests and matches are kept; matching skips the hospital's open
-    requests until it is reactivated.
-    """
+    """Block the hospital's staff from logging in; its patients and requests are kept."""
     _hospital, user = _hospital_and_user(db, hospital_id)
     if not user.is_active:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Hospital is already suspended")
@@ -185,10 +175,6 @@ def reactivate_hospital(hospital_id: uuid.UUID, db: Session = Depends(get_db)):
 
 
 # --- donors -----------------------------------------------------------------------
-#
-# The list is two queries per page whatever the page size: one count and one page of
-# donors with their account and donation count (a correlated subquery, not a query
-# per donor), plus one small query for the hospitals used to describe the area.
 
 DEFAULT_PAGE_SIZE = 25
 MAX_PAGE_SIZE = 100

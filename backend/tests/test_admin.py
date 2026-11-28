@@ -1,7 +1,5 @@
-"""Super admin hospital management: create, edit, suspend and reactivate hospitals.
-
-Reuses the rolled-back session and helpers from test_permissions, so nothing is written.
-"""
+"""Super admin hospital management: create, edit, suspend and reactivate.
+Uses a rolled-back session, so nothing is written."""
 
 import uuid
 

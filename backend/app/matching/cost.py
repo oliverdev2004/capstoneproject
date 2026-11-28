@@ -1,20 +1,5 @@
-"""Build the cost matrix that app.matching.hungarian solves.
-
-Rows are patient-units: a patient needing k units contributes k identical rows, so
-each row is matched to at most one donor.
-
-Columns are the real donors in the order given, followed by one dummy column per
-row. Row i may only use dummy column dummy_start + i, priced at that row's urgency
-penalty. Matching a row to its dummy means "leave this unit unmatched", so a feasible
-solution always exists, and leaving a critical unit unmatched costs more than a
-routine one.
-
-An allowed real pair costs
-
-    w_distance * distance_factor + w_type * type_penalty + w_recency * recency_penalty
-
-with every factor in [0, 1] and lower meaning better. Forbidden pairs are inf.
-"""
+"""Build the cost matrix for the Hungarian solver: one row per patient-unit, one
+column per donor plus a dummy "unmatched" column per row priced by urgency."""
 
 import math
 from dataclasses import dataclass
@@ -79,10 +64,7 @@ DEFAULT_WEIGHTS = CostWeights()
 
 @dataclass(frozen=True)
 class CostMatrix:
-    """A cost matrix plus what is needed to map solver output back to patients/donors.
-
-    matrix has len(row_patients) rows and dummy_start + len(row_patients) columns.
-    """
+    """A cost matrix plus what is needed to map solver output back to patients/donors."""
 
     matrix: list[list[float]]
     row_patients: tuple[PatientSpec, ...]
@@ -100,10 +82,7 @@ def type_penalty(donor_type: BloodType, patient_type: BloodType) -> float:
 
 
 def recency_penalty(days_since_donation: int | None, cooldown_days: int) -> float:
-    """1.0 for a donor who has just become eligible, falling to 0.0 over 300 days.
-
-    None means the donor has never donated and gets no penalty.
-    """
+    """1.0 for a donor who has just become eligible, falling to 0.0 over 300 days (None = never donated)."""
     if days_since_donation is None:
         return 0.0
     penalty = 1.0 - (days_since_donation - cooldown_days) / RECENCY_DECAY_DAYS
@@ -140,11 +119,7 @@ def build_cost_matrix(
     weights: CostWeights = DEFAULT_WEIGHTS,
     today: date | None = None,
 ) -> CostMatrix:
-    """Expand patients into one row per unit and price every row against every donor.
-
-    Each row also gets its own dummy column, priced at its urgency penalty, so the
-    solver can always leave a unit unmatched. today defaults to date.today().
-    """
+    """Expand patients into one row per unit and price every row against every donor."""
     today = date.today() if today is None else today
 
     rows: list[PatientSpec] = []
@@ -169,10 +144,7 @@ def build_cost_matrix(
 
 
 def to_assignments(matrix: CostMatrix, pairs: list[tuple[int, int]]) -> list[Assignment]:
-    """Turn solver (row, column) pairs into Assignments, one per patient-unit.
-
-    A row matched to a dummy column becomes an Assignment with donor_id None.
-    """
+    """Turn solver (row, column) pairs into Assignments; a dummy column means unmatched."""
     assignments = []
     for row, col in pairs:
         patient = matrix.row_patients[row]

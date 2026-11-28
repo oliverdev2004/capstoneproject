@@ -6,9 +6,7 @@ import { clearTokens, getAccessToken, readClaims, saveTokens } from '../lib/toke
 import type { TokenResponse } from '../types'
 import { AuthContext, type AuthUser } from './auth'
 
-// Who is signed in, according to the stored access token. An expired access token
-// still counts: the API client renews it on the first call, and if that fails the
-// session-expired handler below signs the user out.
+// The signed-in user from the stored access token (an expired one is renewed on the next call).
 function userFromStoredToken(): AuthUser | null {
   const token = getAccessToken()
   const claims = token ? readClaims(token) : null

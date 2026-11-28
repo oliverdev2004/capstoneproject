@@ -1,7 +1,5 @@
-"""CORS: the frontend may call the API from another origin (Docker, Render).
-
-Reuses the rolled-back session and helpers from test_permissions, so nothing is written.
-"""
+"""CORS: the frontend may call the API from another origin.
+Uses a rolled-back session, so nothing is written."""
 
 from app.config import Settings, get_settings
 from tests.test_permissions import (  # noqa: F401  (fixtures are used by name)
